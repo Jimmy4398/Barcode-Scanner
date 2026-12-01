@@ -132,6 +132,14 @@
   .ws-tile .val { font-size: 22px; font-weight: 800; color: var(--elf-dkpurple); }
   .ws-tile .val.warn { color: var(--incomplete); }
   .ws-tile .pct { font-size: 11px; color: var(--dk-grey); font-weight: 400; }
+  .ws-tile { cursor: pointer; }
+  .ws-tile.selected { background: #f5f0fa; border-color: var(--elf-purple); }
+  .ws-tile .tap { font-size: 10px; color: var(--elf-purple); }
+  .bucket-list { max-height: 320px; overflow-y: auto; font-size: 13px; }
+  .bl-site { font-size: 11px; font-weight: 800; color: var(--elf-purple); text-transform: uppercase; letter-spacing: 0.5px; margin: 8px 0 2px; border-bottom: 2px solid var(--elf-ltblue); }
+  .bl-site:first-child { margin-top: 0; }
+  .bl-item { padding: 3px 0; border-bottom: 1px dashed #ddd; display: flex; gap: 8px; flex-wrap: wrap; }
+  body.bigscreen .bucket-list { max-height: 480px; font-size: 16px; }
   .site-row { display: grid; grid-template-columns: 100px minmax(0, 1fr) 42px; gap: 8px; align-items: center; font-size: 13px; padding: 7px 2px; border-top: 1px solid #eee; cursor: pointer; }
   .site-row:first-child { border-top: none; }
   .site-row .nm { font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; } /* long names wrap instead of being cut off */
@@ -354,6 +362,10 @@
           </div>
 
           <div class="ws-tiles" id="statTiles"></div>
+          <div class="block" id="bucketListBlock" style="display:none;">
+            <div class="block-header" id="bucketListHeader"></div>
+            <div class="block-body" id="bucketListBody"></div>
+          </div>
 
           <div class="block">
             <div class="block-header">Packing Day Tables</div>
@@ -1311,12 +1323,61 @@ function hideCompleteError() {
     document.getElementById('overallBody').innerHTML = html;
   }
 
+  // The four tiles are tappable: each opens a list of the gifts in that
+  // bucket, built from data already in the summary response (openItems for
+  // partial/received/notYet, completeItems for complete). Tap again to close.
+  let openBucket = null;
+  const TILE_LABELS = { complete: 'Complete', partial: 'Partial', received: 'Received, not checked', notYet: 'Not received yet' };
+
   function renderTiles(p, total) {
-    const tile = (lbl, val, warn) => '<div class="ws-tile"><div class="lbl">' + lbl + '</div><div class="val' + (warn ? ' warn' : '') + '">'
-      + val.toLocaleString() + ' <span class="pct">' + pct(val, total) + '%</span></div></div>';
+    const tile = (b, warn) => '<div class="ws-tile' + (openBucket === b ? ' selected' : '') + '" onclick="toggleBucketList(\'' + b + '\')">'
+      + '<div class="lbl">' + TILE_LABELS[b] + ' <span class="tap">' + (openBucket === b ? '▾' : '▸') + '</span></div><div class="val' + (warn ? ' warn' : '') + '">'
+      + p[b].toLocaleString() + ' <span class="pct">' + pct(p[b], total) + '%</span></div></div>';
     document.getElementById('statTiles').innerHTML =
-      tile('Complete', p.complete) + tile('Partial', p.partial) +
-      tile('Received, not checked', p.received) + tile('Not received yet', p.notYet, p.notYet > 0);
+      tile('complete') + tile('partial') + tile('received') + tile('notYet', p.notYet > 0);
+    renderBucketList();
+  }
+
+  function toggleBucketList(b) {
+    openBucket = (openBucket === b) ? null : b;
+    if (lastSummary && lastSummary.progress) renderTiles(lastSummary.progress, lastSummary.totalWishes);
+  }
+
+  function bucketItems(b) {
+    const res = lastSummary;
+    if (b === 'complete') return (res.completeItems || []).map(it => ({ c: it.c, site: it.r, m: '' }));
+    const out = [];
+    Object.keys(res.openItems || {}).forEach(site => {
+      res.openItems[site].forEach(it => { if (it.s === b) out.push({ c: it.c, site: site, m: it.m }); });
+    });
+    return out;
+  }
+
+  function renderBucketList() {
+    const block = document.getElementById('bucketListBlock');
+    if (!openBucket || !lastSummary) { block.style.display = 'none'; return; }
+    const items = bucketItems(openBucket);
+    const noCompleteData = (openBucket === 'complete' && !lastSummary.completeItems);
+    items.sort((a, b) => naturalCompare(a.site || '', b.site || '') || naturalCompare(a.c, b.c));
+    document.getElementById('bucketListHeader').innerHTML = escHtml(TILE_LABELS[openBucket]) + ' (' + items.length.toLocaleString() + ')'
+      + '<span style="float:right;cursor:pointer;" onclick="toggleBucketList(\'' + openBucket + '\')">✖</span>';
+    let html;
+    if (noCompleteData) {
+      html = '<div style="font-size:13px;color:var(--dk-grey);">Update Code.gs to see this list.</div>';
+    } else if (!items.length) {
+      html = '<div style="font-size:13px;color:var(--dk-grey);">Nothing in this group for the current filters.</div>';
+    } else {
+      html = '<div class="bucket-list">';
+      let lastSite = null;
+      items.forEach(it => {
+        if (it.site !== lastSite) { html += '<div class="bl-site">' + escHtml(it.site || '(No site)') + '</div>'; lastSite = it.site; }
+        html += '<div class="bl-item"><b>' + escHtml(it.c) + '</b>'
+          + (it.m ? '<span style="color:var(--incomplete);">Missing: ' + escHtml(it.m) + '</span>' : '') + '</div>';
+      });
+      html += '</div>';
+    }
+    document.getElementById('bucketListBody').innerHTML = html;
+    block.style.display = 'block';
   }
 
   function getSiteSort() { return localStorage.getItem('op_elf_sitesort_workshop') || 'least'; }
