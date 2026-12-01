@@ -157,10 +157,10 @@
   .bdg-received { background: #d7f3f6; color: #0b5560; }
   .bdg-notYet { background: #eee; color: var(--dk-grey); }
   .ws-sort { width: 100%; margin-bottom: 6px; padding: 6px; border-radius: 6px; border: 1px solid #ccc; font-size: 13px; }
-  .tbl-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto 34px; gap: 6px; align-items: center; font-size: 13px; padding: 5px 0; }
+  .tbl-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto 42px; gap: 6px; align-items: center; font-size: 13px; padding: 5px 0; }
   .tbl-row .cnt { text-align: right; font-weight: 700; white-space: nowrap; }
   .tbl-row .of { font-weight: 400; color: var(--dk-grey); font-size: 11px; }
-  .tbl-row .tp { text-align: right; font-size: 11px; font-weight: 700; color: var(--elf-purple); }
+  .tbl-row .tp { text-align: right; font-size: 14px; font-weight: 800; color: var(--elf-purple); }
   .tbl-row { cursor: pointer; border-radius: 6px; }
   .tbl-row.open { background: #f5f0fa; }
   .tbl-row.tbl-queue .q-chip { grid-column: span 2; justify-self: end; white-space: nowrap; }
@@ -193,9 +193,10 @@
   body.bigscreen .ws-tile .val { font-size: 34px; }
   body.bigscreen .site-row, body.bigscreen .tbl-row { font-size: 18px; }
   body.bigscreen .site-row { grid-template-columns: 170px minmax(0, 1fr) 60px; padding: 9px 4px; }
-  body.bigscreen .tbl-row { grid-template-columns: 170px minmax(0, 1fr) auto 50px; }
+  body.bigscreen .tbl-row { grid-template-columns: 170px minmax(0, 1fr) auto 66px; }
   body.bigscreen .pg-bar.sm { height: 16px; border-radius: 8px; }
-  body.bigscreen .tbl-row .of, body.bigscreen .tbl-row .tp { font-size: 14px; }
+  body.bigscreen .tbl-row .of { font-size: 14px; }
+  body.bigscreen .tbl-row .tp { font-size: 20px; }
   body.bigscreen .site-open { font-size: 15px; max-height: 360px; }
   body.bigscreen #bySiteBody { max-height: none; }
   @media (max-width: 700px) { body.bigscreen #workshopGrid { display: block; } }
@@ -351,7 +352,7 @@
       <div class="ws-asof" id="dataAsOf"></div>
 
       <div id="workshopGrid">
-        <div>
+        <div id="wsLeftCol">
           <div class="block" id="countdownBlock" style="display:none;">
             <div class="block-body no-header ws-countdown" id="countdownBody"></div>
           </div>
@@ -373,21 +374,26 @@
           </div>
         </div>
 
-        <div>
+        <div id="wsRightCol">
           <div class="block">
             <div class="block-header">By Site Host</div>
             <div class="block-body">
               <select id="siteSortSelect" class="ws-sort" onchange="onSiteSortChange()">
                 <option value="least">Sort: least done first</option>
+                <option value="leastReceived">Sort: least received first</option>
                 <option value="most">Sort: most done first</option>
                 <option value="name">Sort: site number</option>
               </select>
+              <div class="pg-legend" style="margin:0 0 6px;">
+                <span><i class="pg-complete"></i>Complete</span><span><i class="pg-partial"></i>Partial</span>
+                <span><i class="pg-received"></i>Received</span><span><i class="pg-notyet"></i>Not yet</span>
+              </div>
               <div id="bySiteBody">Loading...</div>
-              <div style="font-size:11px;color:var(--dk-grey);text-align:center;margin-top:6px;">Tap a site to see its open items</div>
+              <div id="siteListCaption" style="font-size:11px;color:var(--dk-grey);text-align:center;margin-top:6px;">Tap a site to see its open items</div>
             </div>
           </div>
 
-          <div class="block">
+          <div class="block" id="findGiftBlock">
             <div class="block-header">🔎 Find a Gift</div>
             <div class="block-body">
               <div class="manual-row">
@@ -1323,6 +1329,10 @@ function hideCompleteError() {
     document.getElementById('overallBody').innerHTML = html;
   }
 
+
+
+
+
   // The four tiles are tappable: each opens a list of the gifts in that
   // bucket, built from data already in the summary response (openItems for
   // partial/received/notYet, completeItems for complete). Tap again to close.
@@ -1392,9 +1402,18 @@ function hideCompleteError() {
     const sortMode = getSiteSort();
     document.getElementById('siteSortSelect').value = sortMode;
     const names = Object.keys(res.bySite);
+    // "Received" = anything Received, Partial or Complete (everything except Not yet)
+    const receivedOf = (c) => c.complete + c.partial + c.received;
+    const byReceived = (sortMode === 'leastReceived');
     names.sort((a, b) => {
       if (sortMode === 'name') return naturalCompare(a, b);
-      const pa = res.bySite[a].complete / res.bySite[a].total, pb = res.bySite[b].complete / res.bySite[b].total;
+      const A = res.bySite[a], B = res.bySite[b];
+      if (byReceived) {
+        const ra = receivedOf(A) / A.total, rb = receivedOf(B) / B.total;
+        if (ra !== rb) return ra - rb;
+        return naturalCompare(a, b);
+      }
+      const pa = A.complete / A.total, pb = B.complete / B.total;
       if (pa !== pb) return sortMode === 'least' ? pa - pb : pb - pa;
       return naturalCompare(a, b);
     });
@@ -1404,14 +1423,17 @@ function hideCompleteError() {
     let html = '';
     names.forEach(name => {
       const c = res.bySite[name];
-      const p = pct(c.complete, c.total);
-      const done = c.complete === c.total;
+      const done = byReceived ? receivedOf(c) === c.total : c.complete === c.total;
+      const p = byReceived ? pct(receivedOf(c), c.total) : pct(c.complete, c.total);
       html += '<div class="site-row' + (openSite === name ? ' open' : '') + '" data-site="' + escHtml(name) + '" onclick="toggleSiteOpen(this.dataset.site)">'
         + '<span class="nm">' + escHtml(name) + '</span>' + progressBarHtml(c, c.total, true)
-        + '<span class="pc' + (done ? ' done' : '') + '">' + (done ? '✔' : p + '%') + '</span></div>';
+        + '<span class="pc' + (done ? ' done' : '') + '"' + (byReceived && !done ? ' style="color:#0b7c89;"' : '') + '>'
+        + (done ? '✔' : p + '%') + '</span></div>';
       if (openSite === name) html += siteOpenListHtml(name, c);
     });
     document.getElementById('bySiteBody').innerHTML = html;
+    document.getElementById('siteListCaption').textContent =
+      (byReceived ? '% = received (incl. partial and complete)' : '% = marked complete') + ' · tap a site to see its open items';
   }
 
   function siteOpenListHtml(name, counts) {
@@ -1693,6 +1715,10 @@ function hideCompleteError() {
     } else if (wakeLock) {
       wakeLock.release().catch(() => {}); wakeLock = null;
     }
+    // The site list runs long, so on the big screen Find a Gift moves under the
+    // left column; on phones it stays at the very bottom of the page.
+    const find = document.getElementById('findGiftBlock');
+    document.getElementById(on ? 'wsLeftCol' : 'wsRightCol').appendChild(find);
     if (lastSummary) renderDataAsOf(lastSummary);
   }
 
