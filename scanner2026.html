@@ -213,8 +213,10 @@
   body.bigscreen #bySiteBody { max-height: none; }
   @media (max-width: 700px) { body.bigscreen #workshopGrid { display: block; } }
 
-  .rebuild-link { display: block; text-align: center; font-size: 13px; font-weight: 700; color: var(--elf-purple); text-decoration: none; margin: -2px 0 8px; }
+  .rebuild-link { text-align: center; font-size: 13px; margin: -2px 0 8px; }
+  .rebuild-link a { font-weight: 700; color: var(--elf-purple); text-decoration: none; }
   .rebuild-link span { font-weight: 400; color: var(--dk-grey); font-size: 11px; }
+  .rebuild-link a.signin { font-weight: 700; text-decoration: underline; }
   #dataAsOf { white-space: pre-line; line-height: 1.5; }
   .ws-asof.stale { background: #fef3c7; color: #92400e; border-radius: 8px; padding: 6px 8px; font-weight: 700; }
   .demo-banner { background: #fef3c7; color: #92400e; border: 2px dashed #f59e0b; border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 14px; text-align: center; }
@@ -368,8 +370,12 @@
         <button class="btn-blue" id="refreshBtn" onclick="refreshFromWebsite()">🔄 Refresh</button>
         <button class="btn-gray" id="bigScreenBtn" onclick="toggleBigScreen()">🖥️ Big Screen</button>
       </div>
-      <!-- Goes through the WordPress sign-in: signed-in users are sent straight on to the report; others sign in first -->
-      <a id="rebuildLink" class="rebuild-link" href="https://www.operationelf.org/wp-login.php?redirect_to=https%3A%2F%2Fwww.operationelf.org%2Fwhere-are-the-gifts-now-report%2F" target="_blank" rel="noopener" style="display:none;">🌐 Rebuild on website ↗ <span>(press its button, then Refresh)</span></a>
+      <!-- The report page needs a website sign-in. The website ignores "after sign-in, go here", so:
+           the main link opens the report directly; the small link is for signing in first. -->
+      <div id="rebuildLink" class="rebuild-link" style="display:none;">
+        <a href="https://www.operationelf.org/where-are-the-gifts-now-report/" target="_blank" rel="noopener">🌐 Rebuild on website ↗</a>
+        <span>· not signed in? <a class="signin" href="https://www.operationelf.org/wp-login.php" target="_blank" rel="noopener">Sign in</a> first</span>
+      </div>
       <div class="ws-asof" id="dataAsOf"></div>
       <div class="ws-asof" id="importNote" style="display:none;"></div>
 
@@ -1344,15 +1350,17 @@ function hideCompleteError() {
   function renderDataAsOf(res) {
     const now = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: APP_TIME_ZONE, timeZoneName: 'short' });
     // One fact per line (the line has white-space: pre-line):
-    //   mode / website file created / downloaded + loaded
+    //   mode / website file created / loaded
     const lines = [];
     if (res.importBlocked === 'packingDay') {
       lines.push('Packing Day mode · live sheet, website imports off');
       if (res.dataAsOf) lines.push('Last download ' + res.dataAsOf);
     } else {
       if (res.mode === 'prepacking') lines.push('Pre-Packing mode');
+      // Only the file's creation time matters here; the download time is shown
+      // only if the website didn't say when the file was created
       if (res.dataExported) lines.push('Website file created ' + res.dataExported);
-      lines.push(res.dataAsOf ? 'Downloaded ' + res.dataAsOf : 'Not downloaded from the website yet');
+      else lines.push(res.dataAsOf ? 'Downloaded ' + res.dataAsOf : 'Not downloaded from the website yet');
     }
     lines.push('Loaded ' + now + (bigScreenTimer ? ' · auto-refreshing' : ''));
     let text = lines.join('\n');
@@ -1362,7 +1370,7 @@ function hideCompleteError() {
     const importsOn = res.importBlocked !== 'packingDay';
     const ageHrs = importsOn ? hoursSince(res.dataExported) : null;
     const stale = ageHrs !== null && ageHrs >= STALE_FILE_HOURS;
-    if (stale) text = '⚠️ Website file is ' + Math.floor(ageHrs) + ' hours old — tap Rebuild on website for fresh data\n' + text;
+    if (stale) text = '⚠️ Tap Rebuild above for fresh data\n' + text;
     const line = document.getElementById('dataAsOf');
     line.textContent = text;
     line.classList.toggle('stale', stale);
