@@ -124,6 +124,18 @@
   .pg-received { background: var(--pg-received); } .pg-notyet { background: var(--pg-notyet); }
   .pg-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
   .pg-head .big { font-size: 22px; font-weight: 800; color: var(--elf-purple); }
+  .ov-total { font-size: 13px; color: var(--dk-grey); margin-bottom: 8px; }
+  .ov-line { display: grid; grid-template-columns: 70px minmax(0, 1fr) 46px; gap: 8px; align-items: center; }
+  .ov-line + .ov-line { margin-top: 8px; }
+  .ov-lbl { font-size: 13px; font-weight: 700; color: var(--dk-grey); }
+  .ov-bar { height: 14px; border-radius: 7px; }
+  .ov-pct { font-size: 18px; font-weight: 800; color: var(--elf-purple); text-align: right; }
+  .ov-pct-rec { color: #0b7c89; }
+  body.bigscreen .ov-total { font-size: 18px; }
+  body.bigscreen .ov-line { grid-template-columns: 130px minmax(0, 1fr) 90px; }
+  body.bigscreen .ov-lbl { font-size: 20px; }
+  body.bigscreen .ov-bar { height: 26px; border-radius: 13px; }
+  body.bigscreen .ov-pct { font-size: 34px; }
   .pg-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--dk-grey); margin-top: 8px; }
   .pg-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
   .ws-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
@@ -140,7 +152,7 @@
   .bl-site:first-child { margin-top: 0; }
   .bl-item { padding: 3px 0; border-bottom: 1px dashed #ddd; display: flex; gap: 8px; flex-wrap: wrap; }
   body.bigscreen .bucket-list { max-height: 480px; font-size: 16px; }
-  .site-row { display: grid; grid-template-columns: 100px minmax(0, 1fr) 42px; gap: 8px; align-items: center; font-size: 13px; padding: 7px 2px; border-top: 1px solid #eee; cursor: pointer; }
+  .site-row { display: grid; grid-template-columns: 142px minmax(0, 1fr) 42px; gap: 8px; align-items: center; font-size: 13px; padding: 7px 2px; border-top: 1px solid #eee; cursor: pointer; }
   .site-row:first-child { border-top: none; }
   .site-row .nm { font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; } /* long names wrap instead of being cut off */
   .site-row .pc { text-align: right; font-weight: 700; color: var(--elf-purple); }
@@ -192,7 +204,7 @@
   body.bigscreen .pg-bar { height: 30px; border-radius: 15px; }
   body.bigscreen .ws-tile .val { font-size: 34px; }
   body.bigscreen .site-row, body.bigscreen .tbl-row { font-size: 18px; }
-  body.bigscreen .site-row { grid-template-columns: 170px minmax(0, 1fr) 60px; padding: 9px 4px; }
+  body.bigscreen .site-row { grid-template-columns: 230px minmax(0, 1fr) 60px; padding: 9px 4px; }
   body.bigscreen .tbl-row { grid-template-columns: 170px minmax(0, 1fr) auto 66px; }
   body.bigscreen .pg-bar.sm { height: 16px; border-radius: 8px; }
   body.bigscreen .tbl-row .of { font-size: 14px; }
@@ -372,21 +384,20 @@
             <div class="block-body" id="bucketListBody"></div>
           </div>
 
-          <div class="block">
+          <div class="block" id="packingTablesBlock">
             <div class="block-header">Packing Day Tables</div>
             <div class="block-body" id="packingTablesBody">Loading...</div>
           </div>
         </div>
 
         <div id="wsRightCol">
-          <div class="block">
+          <div class="block" id="bySiteBlock">
             <div class="block-header">By Site Host</div>
             <div class="block-body">
               <select id="siteSortSelect" class="ws-sort" onchange="onSiteSortChange()">
-                <option value="least">Sort: least done first</option>
                 <option value="leastReceived">Sort: least received first</option>
-                <option value="most">Sort: most done first</option>
-                <option value="name">Sort: site number</option>
+                <option value="mostReceived">Sort: most received first</option>
+                <option value="name">Sort: alphabetical</option>
               </select>
               <div class="pg-legend" style="margin:0 0 6px;">
                 <span><i class="pg-complete"></i>Complete</span><span><i class="pg-partial"></i>Partial</span>
@@ -1319,6 +1330,7 @@ function hideCompleteError() {
     renderTiles(res.progress, res.totalWishes);
     renderBySite();
     renderPackingTables(res);
+    arrangeWorkshop(res.mode);
     checkMilestones(res.progress, res.totalWishes);
   }
 
@@ -1331,6 +1343,20 @@ function hideCompleteError() {
     if (res.mode === 'prepacking') text = 'Pre-Packing mode · ' + text;
     text += ' · loaded ' + now + (bigScreenTimer ? ' · auto-refreshing' : '');
     document.getElementById('dataAsOf').textContent = text;
+  }
+
+  // Box order follows the season: in Pre-Packing mode By Site Host comes
+  // before Packing Day Tables (nothing is at the tables yet); in Packing Day
+  // mode the tables come first. On the big screen both columns are visible
+  // side by side, so the tables stay in the left column.
+  function arrangeWorkshop(mode) {
+    const tables = document.getElementById('packingTablesBlock');
+    const bySite = document.getElementById('bySiteBlock');
+    if (mode === 'prepacking' && !document.body.classList.contains('bigscreen')) {
+      bySite.after(tables);
+    } else {
+      document.getElementById('bucketListBlock').after(tables);
+    }
   }
 
   // ---- Refresh = pull the latest website report into the sheet, then reload ----
@@ -1383,12 +1409,21 @@ function hideCompleteError() {
     block.style.display = 'block';
   }
 
+  // Two bars, each with its own percent:
+  //   Received = everything Received, Partial or Complete (all gifts that arrived)
+  //   Complete = marked Complete (solid), with Partial as a lighter tail
   function renderOverall(p, total) {
-    let html = '<div class="pg-head"><span style="font-size:13px;color:var(--dk-grey);">' + total.toLocaleString() + ' wishes</span>'
-      + '<span class="big">' + pct(p.complete, total) + '% complete</span></div>';
-    html += progressBarHtml(p, total, false);
-    html += '<div class="pg-legend">' + BUCKETS.map(b =>
-      '<span><i class="pg-' + b + '"></i>' + BUCKET_LABELS[b] + ' ' + p[b].toLocaleString() + '</span>').join('') + '</div>';
+    const receivedN = p.complete + p.partial + p.received;
+    const w = (n) => (total ? (n / total) * 100 : 0).toFixed(2) + '%';
+    let html = '<div class="ov-total">' + total.toLocaleString() + ' wishes</div>';
+    html += '<div class="ov-line" title="' + receivedN + ' of ' + total + ' received"><span class="ov-lbl">Received</span>'
+      + '<div class="pg-bar ov-bar"><div class="pg-received" style="width:' + w(receivedN) + '"></div></div>'
+      + '<span class="ov-pct ov-pct-rec">' + pct(receivedN, total) + '%</span></div>';
+    html += '<div class="ov-line" title="' + p.complete + ' complete, ' + p.partial + ' partial, of ' + total + '"><span class="ov-lbl">Complete</span>'
+      + '<div class="pg-bar ov-bar"><div class="pg-complete" style="width:' + w(p.complete) + '"></div><div class="pg-partial" style="width:' + w(p.partial) + '"></div></div>'
+      + '<span class="ov-pct">' + pct(p.complete, total) + '%</span></div>';
+    html += '<div class="pg-legend"><span><i class="pg-received"></i>Received</span><span><i class="pg-complete"></i>Complete</span>'
+      + '<span><i class="pg-partial"></i>Partial</span><span><i class="pg-notyet"></i>Not yet</span></div>';
     document.getElementById('overallBody').innerHTML = html;
   }
 
@@ -1453,7 +1488,11 @@ function hideCompleteError() {
     block.style.display = 'block';
   }
 
-  function getSiteSort() { return localStorage.getItem('op_elf_sitesort_workshop') || 'least'; }
+  function getSiteSort() {
+    // Older saved choices (least/most complete) fall back to least received
+    const saved = localStorage.getItem('op_elf_sitesort_workshop');
+    return ['leastReceived', 'mostReceived', 'name'].indexOf(saved) !== -1 ? saved : 'leastReceived';
+  }
   function onSiteSortChange() {
     localStorage.setItem('op_elf_sitesort_workshop', document.getElementById('siteSortSelect').value);
     renderBySite();
@@ -1467,17 +1506,13 @@ function hideCompleteError() {
     const names = Object.keys(res.bySite);
     // "Received" = anything Received, Partial or Complete (everything except Not yet)
     const receivedOf = (c) => c.complete + c.partial + c.received;
-    const byReceived = (sortMode === 'leastReceived');
+    // Sorted by % received (same number shown on the right); ties and "alphabetical"
+    // use natural order, so "Springfield, OH: 9" comes before "Springfield, OH: 12"
     names.sort((a, b) => {
       if (sortMode === 'name') return naturalCompare(a, b);
       const A = res.bySite[a], B = res.bySite[b];
-      if (byReceived) {
-        const ra = receivedOf(A) / A.total, rb = receivedOf(B) / B.total;
-        if (ra !== rb) return ra - rb;
-        return naturalCompare(a, b);
-      }
-      const pa = A.complete / A.total, pb = B.complete / B.total;
-      if (pa !== pb) return sortMode === 'least' ? pa - pb : pb - pa;
+      const ra = receivedOf(A) / A.total, rb = receivedOf(B) / B.total;
+      if (ra !== rb) return sortMode === 'mostReceived' ? rb - ra : ra - rb;
       return naturalCompare(a, b);
     });
     if (!names.length) { document.getElementById('bySiteBody').textContent = 'No wishes match these filters.'; return; }
@@ -1486,17 +1521,18 @@ function hideCompleteError() {
     let html = '';
     names.forEach(name => {
       const c = res.bySite[name];
-      const done = byReceived ? receivedOf(c) === c.total : c.complete === c.total;
-      const p = byReceived ? pct(receivedOf(c), c.total) : pct(c.complete, c.total);
+      // The number on the right is always % received (Received, Partial or Complete)
+      const done = receivedOf(c) === c.total;
+      const p = pct(receivedOf(c), c.total);
       html += '<div class="site-row' + (openSite === name ? ' open' : '') + '" data-site="' + escHtml(name) + '" onclick="toggleSiteOpen(this.dataset.site)">'
         + '<span class="nm">' + escHtml(name) + '</span>' + progressBarHtml(c, c.total, true)
-        + '<span class="pc' + (done ? ' done' : '') + '"' + (byReceived && !done ? ' style="color:#0b7c89;"' : '') + '>'
+        + '<span class="pc' + (done ? ' done' : '') + '"' + (!done ? ' style="color:#0b7c89;"' : '') + '>'
         + (done ? '✔' : p + '%') + '</span></div>';
       if (openSite === name) html += siteOpenListHtml(name, c);
     });
     document.getElementById('bySiteBody').innerHTML = html;
     document.getElementById('siteListCaption').textContent =
-      (byReceived ? '% = received (incl. partial and complete)' : '% = marked complete') + ' · tap a site to see its open items';
+      '% = received (incl. partial and complete) · tap a site to see its open items';
   }
 
   function siteOpenListHtml(name, counts) {
@@ -1782,6 +1818,7 @@ function hideCompleteError() {
     // left column; on phones it stays at the very bottom of the page.
     const find = document.getElementById('findGiftBlock');
     document.getElementById(on ? 'wsLeftCol' : 'wsRightCol').appendChild(find);
+    arrangeWorkshop(lastSummary && lastSummary.mode);
     if (lastSummary) renderDataAsOf(lastSummary);
   }
 
