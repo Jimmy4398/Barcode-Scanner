@@ -192,6 +192,8 @@
   .fg-sec { font-size: 11px; font-weight: 800; color: var(--elf-purple); text-transform: uppercase; letter-spacing: 0.5px; margin: 10px 0 4px; border-bottom: 2px solid var(--elf-ltblue); }
   .fg-flag { background: #fee2e2; color: #991b1b; border-radius: 6px; padding: 4px 8px; font-weight: 700; margin-bottom: 6px; }
   .fg-miss { color: var(--incomplete); }
+  .fg-sponsor a { color: var(--elf-purple); }
+  body.bigscreen.mode-packingday .fg-sponsor { display: none; } /* venue TV on Packing Day: no donor contact details */
   #confettiLayer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 999; }
   .confetti { position: absolute; top: -12px; width: 8px; height: 12px; border-radius: 2px; animation: fall linear forwards; }
   @keyframes fall { to { transform: translateY(105vh) rotate(720deg); } }
@@ -867,7 +869,12 @@
   // Pre-Packing mode (Team tab Mode column): the server refuses every save and
   // answers "demo", so show a banner on the scanning views. Workshop has no
   // banner - its Refresh really does pull website data into the sheet.
+  function setModeClass(mode) {
+    if (mode) document.body.classList.toggle('mode-packingday', mode === 'packingday');
+  }
+
   function updateDemoBanner() {
+    setModeClass(SERVER_CONFIG && SERVER_CONFIG.mode);
     const scanning = (currentView === 'packing' || currentView === 'guiding');
     document.getElementById('demoBanner').style.display = (scanning && SERVER_CONFIG && SERVER_CONFIG.demo) ? 'block' : 'none';
   }
@@ -1344,6 +1351,7 @@ function hideCompleteError() {
     renderBySite();
     renderPackingTables(res);
     arrangeWorkshop(res.mode);
+    setModeClass(res.mode);
     checkMilestones(res.progress, res.totalWishes);
   }
 
@@ -1762,13 +1770,20 @@ function hideCompleteError() {
 
     let html = '<div class="fg-head"><span class="fg-code">' + escHtml(val('Code')) + '</span>'
       + '<button class="btn-gray" style="padding:4px 10px;font-size:12px;" onclick="document.getElementById(\'findResult\').innerHTML=\'\'">Clear</button></div>';
-    html += loc
-      ? '<div class="fg-loc">📍 Now at: ' + escHtml(shortLocationLabel(loc)) + '</div>'
-      : '<div class="fg-loc none">📍 Not at any location yet (not dropped off)</div>';
+    // A gift only counts as "at" a site once it's confirmed arrived (Received,
+    // Partial or Complete) - in Pre-Packing mode every Location is just the
+    // Rec Site copied over. A Packing Day station always counts: it was scanned there.
+    const isPacking = (SERVER_CONFIG.packingOptions || []).indexOf(loc) !== -1;
+    const arrived = /^(complete|partial)$/i.test(complete) || /^received$/i.test(status);
+    if (loc && (isPacking || arrived)) {
+      html += '<div class="fg-loc">📍 Now at: ' + escHtml(shortLocationLabel(loc)) + '</div>';
+    } else {
+      const expected = rec || loc;
+      html += '<div class="fg-loc none">📍 Not received yet' + (expected ? ' · expected at ' + escHtml(expected) : '') + '</div>';
+    }
 
     // Same mismatch checks as the dashboard lists
-    const isPacking = (SERVER_CONFIG.packingOptions || []).indexOf(loc) !== -1;
-    if (loc && !isPacking && rec && loc !== rec) {
+    if (loc && !isPacking && arrived && rec && loc !== rec) {
       html += '<div class="fg-flag">⚠️ At ' + escHtml(loc) + ', but its dropoff site is ' + escHtml(rec) + '</div>';
     }
     const tableAtLoc = LOCATION_TABLE_MAP[loc];
@@ -1784,6 +1799,18 @@ function hideCompleteError() {
     const giftFields = ['Age', 'Gender', 'Wish', 'Color', 'Shirt', 'Pants', 'Shoes', 'GC', 'Notes'];
     html += '<div class="fg-sec">Gift details</div><div class="fg-grid">'
       + giftFields.map(f => row(f, val(f))).join('') + '</div>';
+
+    // Sponsor contact (admins only - the server sends these for Santa's Workshop
+    // only). Hidden on the Big Screen in Packing Day mode, when it's on a venue TV.
+    const sponsor = val('Sponsor'), email = val('Email'), phone = val('Phone');
+    if (sponsor || email || phone) {
+      const telDigits = phone.replace(/[^0-9+]/g, '');
+      html += '<div class="fg-sponsor"><div class="fg-sec">Sponsor</div><div class="fg-grid">'
+        + row('Name', sponsor)
+        + (email ? '<span class="k">Email</span><span class="v"><a href="mailto:' + encodeURIComponent(email).replace(/%40/g, '@') + '">' + escHtml(email) + '</a></span>' : '')
+        + (phone ? '<span class="k">Phone</span><span class="v">' + (telDigits.length >= 7 ? '<a href="tel:' + telDigits + '">' + escHtml(phone) + '</a>' : escHtml(phone)) + '</span>' : '')
+        + '</div></div>';
+    }
 
     const updAt = val('Last Updated At');
     const updBy = val('Last Updated By');
