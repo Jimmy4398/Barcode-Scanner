@@ -1537,18 +1537,21 @@ function hideCompleteError() {
   }
 
   function siteOpenListHtml(name, counts) {
-    const items = (lastSummary.openItems && lastSummary.openItems[name]) || [];
-    // "At site now" comes from the Location column (where the gift physically is), not Status/Complete
-    const sc = lastSummary.siteCounts && lastSummary.siteCounts[name];
-    const atSite = sc ? sc.loc : 0;
+    // Open items = Not yet (first) and Partial. "Received, not checked" gifts are
+    // left out: they've arrived and are in the At site now list instead.
+    const items = ((lastSummary.openItems && lastSummary.openItems[name]) || []).filter(it => it.s === 'notYet' || it.s === 'partial');
+    // "At site now" = Location is this site AND the gift is confirmed arrived
+    // (Received, Partial or Complete). In Pre-Packing mode every wish's Location
+    // is its Rec Site, so without the second rule this would list everything.
+    const atSite = atSiteConfirmed(name).length;
     let html = '<div class="site-open"><div style="border:none;color:var(--dk-grey);">'
       + counts.total + ' wishes · ' + counts.complete + ' complete · ' + items.length + ' open</div>'
       + '<div class="atsite-toggle" onclick="toggleAtSite()">📍 At site now: ' + atSite + ' of ' + counts.total
       + ' <span>' + (atSiteOpen ? '▾ hide' : '▸ show') + '</span></div>';
     if (atSiteOpen) html += atSiteListHtml(name);
     html += '<div class="ld-sub">Open items</div>';
-    if (!items.length) return html + '<div style="border:none;">🎉 Everything here is complete!</div></div>';
-    const order = { notYet: 0, received: 1, partial: 2 };
+    if (!items.length) return html + '<div style="border:none;">🎉 Nothing missing or partial here!</div></div>';
+    const order = { notYet: 0, partial: 1 };
     items.slice().sort((a, b) => (order[a.s] - order[b.s]) || naturalCompare(a.c, b.c)).forEach(it => {
       html += '<div><b>' + escHtml(it.c) + '</b><span class="bdg bdg-' + it.s + '">' + BUCKET_LABELS[it.s] + '</span>'
         + (it.m ? '<span style="color:var(--incomplete);">Missing: ' + escHtml(it.m) + '</span>' : '') + '</div>';
@@ -1569,9 +1572,13 @@ function hideCompleteError() {
     renderBySite();
   }
 
+  function atSiteConfirmed(name) {
+    return ((lastSummary.atSiteItems && lastSummary.atSiteItems[name]) || []).filter(it => it.s !== 'notYet');
+  }
+
   function atSiteListHtml(name) {
-    const items = (lastSummary.atSiteItems && lastSummary.atSiteItems[name]) || [];
-    if (!items.length) return '<div class="atsite-list"><div style="border:none;">Nothing is at this site right now.</div></div>';
+    const items = atSiteConfirmed(name);
+    if (!items.length) return '<div class="atsite-list"><div style="border:none;">No gifts confirmed at this site yet.</div></div>';
     let html = '<div class="atsite-list">';
     items.slice().sort((a, b) => naturalCompare(a.c, b.c)).forEach(it => {
       html += '<div><b>' + escHtml(it.c) + '</b>'
