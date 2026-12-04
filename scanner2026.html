@@ -213,6 +213,9 @@
   body.bigscreen #bySiteBody { max-height: none; }
   @media (max-width: 700px) { body.bigscreen #workshopGrid { display: block; } }
 
+  .rebuild-link { display: block; text-align: center; font-size: 13px; font-weight: 700; color: var(--elf-purple); text-decoration: none; margin: -2px 0 8px; }
+  .rebuild-link span { font-weight: 400; color: var(--dk-grey); font-size: 11px; }
+  .ws-asof.stale { background: #fef3c7; color: #92400e; border-radius: 8px; padding: 6px 8px; font-weight: 700; }
   .demo-banner { background: #fef3c7; color: #92400e; border: 2px dashed #f59e0b; border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 14px; text-align: center; }
 
   #footerLink { text-align: center; margin-top: 10px; margin-bottom: 4px; display: block;}
@@ -364,6 +367,7 @@
         <button class="btn-blue" id="refreshBtn" onclick="refreshFromWebsite()">🔄 Refresh</button>
         <button class="btn-gray" id="bigScreenBtn" onclick="toggleBigScreen()">🖥️ Big Screen</button>
       </div>
+      <a id="rebuildLink" class="rebuild-link" href="https://www.operationelf.org/where-are-the-gifts-now-report/" target="_blank" rel="noopener" style="display:none;">🌐 Rebuild on website ↗ <span>(press its button, then Refresh)</span></a>
       <div class="ws-asof" id="dataAsOf"></div>
       <div class="ws-asof" id="importNote" style="display:none;"></div>
 
@@ -1338,12 +1342,40 @@ function hideCompleteError() {
   function renderDataAsOf(res) {
     const now = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: APP_TIME_ZONE, timeZoneName: 'short' });
     let text;
-    if (res.importBlocked === 'packingDay') text = 'Packing Day mode · live sheet, website imports off' + (res.dataAsOf ? ' (last pull ' + res.dataAsOf + ')' : '');
-    else if (res.dataExported) text = 'Website data exported ' + res.dataExported + ' · pulled ' + res.dataAsOf;
-    else text = res.dataAsOf ? 'Pulled from the website ' + res.dataAsOf : 'Not pulled from the website yet';
+    if (res.importBlocked === 'packingDay') text = 'Packing Day mode · live sheet, website imports off' + (res.dataAsOf ? ' (last download ' + res.dataAsOf + ')' : '');
+    else if (res.dataExported) text = 'Website file created ' + res.dataExported + ' · downloaded ' + res.dataAsOf;
+    else text = res.dataAsOf ? 'Downloaded from the website ' + res.dataAsOf : 'Not downloaded from the website yet';
     if (res.mode === 'prepacking') text = 'Pre-Packing mode · ' + text;
     text += ' · loaded ' + now + (bigScreenTimer ? ' · auto-refreshing' : '');
-    document.getElementById('dataAsOf').textContent = text;
+
+    // The website file only changes when someone presses the button on the
+    // report page, so warn when it's old and offer a link to that page.
+    const importsOn = res.importBlocked !== 'packingDay';
+    const ageHrs = importsOn ? hoursSince(res.dataExported) : null;
+    const stale = ageHrs !== null && ageHrs >= STALE_FILE_HOURS;
+    if (stale) text = '⚠️ Website file created ' + Math.floor(ageHrs) + ' hours ago — tap Rebuild on website for fresh data · ' + text;
+    const line = document.getElementById('dataAsOf');
+    line.textContent = text;
+    line.classList.toggle('stale', stale);
+    document.getElementById('rebuildLink').style.display = importsOn ? 'block' : 'none';
+  }
+
+  const STALE_FILE_HOURS = 4; // the date line turns amber when the website file is this old
+
+  // Hours since a server stamp like "Dec 3, 10:19 PM EST" (New York time, no year).
+  // Returns null if it can't be read, so no warning is shown rather than a wrong one.
+  function hoursSince(stamp) {
+    const m = /^([A-Z][a-z]{2}) (\d{1,2}), (\d{1,2}):(\d{2}) (AM|PM) (EST|EDT)$/.exec(String(stamp || '').trim());
+    if (!m) return null;
+    const mon = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].indexOf(m[1]);
+    if (mon === -1) return null;
+    let hr = Number(m[3]) % 12 + (m[5] === 'PM' ? 12 : 0);
+    const offset = m[6] === 'EDT' ? 4 : 5; // hours behind UTC
+    const now = new Date();
+    let year = now.getUTCFullYear();
+    let t = Date.UTC(year, mon, Number(m[2]), hr + offset, Number(m[4]));
+    if (t > now.getTime() + 86400000) t = Date.UTC(year - 1, mon, Number(m[2]), hr + offset, Number(m[4])); // a December stamp seen in January
+    return Math.max(0, (now.getTime() - t) / 3600000);
   }
 
   // Box order follows the season: in Pre-Packing mode By Site Host comes
@@ -1383,7 +1415,7 @@ function hideCompleteError() {
     showNote('Getting the latest data from the website. This can take up to a minute…');
     callApiOnce('importNow', {}, 120000).then(res => {
       if (!res.success) showNote(res.error + ' The dashboard shows the last good data.', true);
-      else if (res.imported) showNote('✔ Updated from the website: ' + res.message);
+      else if (res.imported) showNote('✔ Updated from the website: ' + String(res.message).replace('file exported', 'website file created'));
       else showNote(res.message + ' Showing the latest data.');
     }).catch(err => {
       showNote('Could not reach the server (' + err.message + '). The dashboard shows the last good data.', true);
