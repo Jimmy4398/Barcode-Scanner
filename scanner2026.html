@@ -215,6 +215,7 @@
 
   .rebuild-link { display: block; text-align: center; font-size: 13px; font-weight: 700; color: var(--elf-purple); text-decoration: none; margin: -2px 0 8px; }
   .rebuild-link span { font-weight: 400; color: var(--dk-grey); font-size: 11px; }
+  #dataAsOf { white-space: pre-line; line-height: 1.5; }
   .ws-asof.stale { background: #fef3c7; color: #92400e; border-radius: 8px; padding: 6px 8px; font-weight: 700; }
   .demo-banner { background: #fef3c7; color: #92400e; border: 2px dashed #f59e0b; border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 14px; text-align: center; }
 
@@ -367,7 +368,8 @@
         <button class="btn-blue" id="refreshBtn" onclick="refreshFromWebsite()">🔄 Refresh</button>
         <button class="btn-gray" id="bigScreenBtn" onclick="toggleBigScreen()">🖥️ Big Screen</button>
       </div>
-      <a id="rebuildLink" class="rebuild-link" href="https://www.operationelf.org/where-are-the-gifts-now-report/" target="_blank" rel="noopener" style="display:none;">🌐 Rebuild on website ↗ <span>(press its button, then Refresh)</span></a>
+      <!-- Goes through the WordPress sign-in: signed-in users are sent straight on to the report; others sign in first -->
+      <a id="rebuildLink" class="rebuild-link" href="https://www.operationelf.org/wp-login.php?redirect_to=https%3A%2F%2Fwww.operationelf.org%2Fwhere-are-the-gifts-now-report%2F" target="_blank" rel="noopener" style="display:none;">🌐 Rebuild on website ↗ <span>(press its button, then Refresh)</span></a>
       <div class="ws-asof" id="dataAsOf"></div>
       <div class="ws-asof" id="importNote" style="display:none;"></div>
 
@@ -1341,19 +1343,26 @@ function hideCompleteError() {
 
   function renderDataAsOf(res) {
     const now = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: APP_TIME_ZONE, timeZoneName: 'short' });
-    let text;
-    if (res.importBlocked === 'packingDay') text = 'Packing Day mode · live sheet, website imports off' + (res.dataAsOf ? ' (last download ' + res.dataAsOf + ')' : '');
-    else if (res.dataExported) text = 'Website file created ' + res.dataExported + ' · downloaded ' + res.dataAsOf;
-    else text = res.dataAsOf ? 'Downloaded from the website ' + res.dataAsOf : 'Not downloaded from the website yet';
-    if (res.mode === 'prepacking') text = 'Pre-Packing mode · ' + text;
-    text += ' · loaded ' + now + (bigScreenTimer ? ' · auto-refreshing' : '');
+    // One fact per line (the line has white-space: pre-line):
+    //   mode / website file created / downloaded + loaded
+    const lines = [];
+    if (res.importBlocked === 'packingDay') {
+      lines.push('Packing Day mode · live sheet, website imports off');
+      if (res.dataAsOf) lines.push('Last download ' + res.dataAsOf);
+    } else {
+      if (res.mode === 'prepacking') lines.push('Pre-Packing mode');
+      if (res.dataExported) lines.push('Website file created ' + res.dataExported);
+      lines.push(res.dataAsOf ? 'Downloaded ' + res.dataAsOf : 'Not downloaded from the website yet');
+    }
+    lines.push('Loaded ' + now + (bigScreenTimer ? ' · auto-refreshing' : ''));
+    let text = lines.join('\n');
 
     // The website file only changes when someone presses the button on the
     // report page, so warn when it's old and offer a link to that page.
     const importsOn = res.importBlocked !== 'packingDay';
     const ageHrs = importsOn ? hoursSince(res.dataExported) : null;
     const stale = ageHrs !== null && ageHrs >= STALE_FILE_HOURS;
-    if (stale) text = '⚠️ Website file created ' + Math.floor(ageHrs) + ' hours ago — tap Rebuild on website for fresh data · ' + text;
+    if (stale) text = '⚠️ Website file is ' + Math.floor(ageHrs) + ' hours old — tap Rebuild on website for fresh data\n' + text;
     const line = document.getElementById('dataAsOf');
     line.textContent = text;
     line.classList.toggle('stale', stale);
