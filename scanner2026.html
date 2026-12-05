@@ -252,6 +252,10 @@
      drops each box into whichever column is shorter, so both sides stay even. */
   body.bigscreen #workshopGrid { display: grid; grid-template-columns: repeat(var(--ws-cols, 2), minmax(0, 1fr)); column-gap: 16px; align-items: start; }
   body.bigscreen #countdownBlock { grid-column: 1 / -1; }
+  .bs-zoom { display: none; }
+  body.bigscreen .bs-zoom { display: inline-flex; gap: 4px; }
+  body.bigscreen .bs-zoom button { width: auto; padding: 6px 12px; flex: 0 0 auto; }
+  body.bigscreen #bsZoomPct { min-width: 64px; }
   body.bigscreen #adminPreviewBanner { display: none !important; } /* no "Previewing as a non-admin" note on the Big Screen */
   #wsThirdCol { display: none; }
   body.bigscreen #wsThirdCol.on { display: block; }
@@ -446,6 +450,12 @@
       <div class="ws-toolbar">
         <button class="btn-blue" id="refreshBtn" onclick="refreshFromWebsite()">🔄 Refresh</button>
         <button class="btn-gray" id="bigScreenBtn" onclick="toggleBigScreen()">🖥️ Big Screen</button>
+        <!-- Big Screen only: make everything smaller or bigger -->
+        <span id="bsZoom" class="bs-zoom">
+          <button class="btn-gray" onclick="bigScreenZoom(-1)" title="Smaller">A−</button>
+          <button class="btn-gray" id="bsZoomPct" onclick="bigScreenZoom(0)" title="Back to 100%">100%</button>
+          <button class="btn-gray" onclick="bigScreenZoom(1)" title="Bigger">A+</button>
+        </span>
       </div>
       <!-- The report page needs a website sign-in. The website ignores "after sign-in, go here", so:
            the main link opens the report directly; the small link is for signing in first. -->
@@ -1654,7 +1664,7 @@ function hideCompleteError() {
     }
 
     // Big Screen: countdown across the top, then the boxes shared out so the columns end level
-    const w = window.innerWidth;
+    const w = window.innerWidth / bigScreenScale();   // zoomed out = room for more columns
     const n = w >= 1800 ? 3 : (w >= 700 ? 2 : 1);
     grid.style.setProperty('--ws-cols', n);
     third.classList.toggle('on', n === 3);
@@ -2353,8 +2363,32 @@ function hideCompleteError() {
   // Wider two-column layout with bigger numbers, refreshing every minute -
   // meant for a laptop or TV at the packing venue. Tries to keep the screen
   // awake (Wake Lock) where the browser supports it.
+  // Big Screen zoom: 50% to 150% in steps of 10, remembered on this device
+  function bigScreenScale() {
+    if (!document.body.classList.contains('bigscreen')) return 1;
+    let z = 100;
+    try { z = parseInt(localStorage.getItem('op_elf_bigscreen_zoom'), 10) || 100; } catch (e) {}
+    return Math.min(150, Math.max(50, z)) / 100;
+  }
+  function applyBigScreenZoom() {
+    const z = bigScreenScale();
+    const ph = document.getElementById('phone');
+    ph.style.zoom = (z === 1) ? '' : String(z);
+    ph.style.minHeight = (z === 1) ? '' : 'calc((100vh - 16px) / ' + z + ')'; // still fill the screen when zoomed out
+    const lbl = document.getElementById('bsZoomPct');
+    if (lbl) lbl.textContent = Math.round(z * 100) + '%';
+  }
+  function bigScreenZoom(step) {
+    let z = Math.round(bigScreenScale() * 100);
+    z = step === 0 ? 100 : Math.min(150, Math.max(50, z + step * 10));
+    try { localStorage.setItem('op_elf_bigscreen_zoom', String(z)); } catch (e) {}
+    applyBigScreenZoom();
+    arrangeWorkshop(lastSummary);
+  }
+
   function toggleBigScreen() {
     const on = document.body.classList.toggle('bigscreen');
+    applyBigScreenZoom();
     document.getElementById('bigScreenBtn').textContent = on ? '✖ Exit Big Screen' : '🖥️ Big Screen';
     if (bigScreenTimer) { clearInterval(bigScreenTimer); bigScreenTimer = null; }
     if (on) {
