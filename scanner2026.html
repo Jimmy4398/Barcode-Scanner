@@ -200,11 +200,15 @@
   .bl-site:first-child { margin-top: 0; }
   .bl-item { padding: 3px 0; border-bottom: 1px dashed #ddd; display: flex; gap: 8px; flex-wrap: wrap; }
   body.bigscreen .bucket-list { max-height: 480px; font-size: 16px; }
-  .site-row { display: grid; grid-template-columns: 142px minmax(0, 1fr) 42px; gap: 8px; align-items: center; font-size: 13px; padding: 7px 2px; border-top: 1px solid #eee; cursor: pointer; }
+  .site-row { display: grid; grid-template-columns: 128px minmax(0, 1fr) auto 38px; gap: 6px; align-items: center; font-size: 13px; padding: 7px 2px; border-top: 1px solid #eee; cursor: pointer; }
   .site-row:first-child { border-top: none; }
   .site-row .nm { font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; } /* long names wrap instead of being cut off */
   .site-row .pc { text-align: right; font-weight: 700; color: var(--elf-purple); }
   .site-row .pc.done { color: #15803d; }
+  .site-row .cnt { text-align: right; font-weight: 700; white-space: nowrap; min-width: 66px; } /* same width every row, so the bars line up */
+  body.bigscreen .site-row .cnt { min-width: 92px; }
+  .site-row .of { font-weight: 400; color: var(--dk-grey); font-size: 11px; }
+  body.bigscreen .site-row .of { font-size: 14px; }
   .site-row.open { background: #f5f0fa; }
   .site-open { font-size: 12px; padding: 6px 4px 10px 8px; background: #f5f0fa; max-height: 240px; overflow-y: auto; }
   .site-open div { padding: 3px 0; border-bottom: 1px dashed #ddd; }
@@ -265,7 +269,7 @@
   body.bigscreen .ws-tile .val { font-size: 22px; }
   body.bigscreen .ws-tile .lbl, body.bigscreen .ws-tile .pct { font-size: 12px; }
   body.bigscreen .site-row, body.bigscreen .tbl-row { font-size: 18px; }
-  body.bigscreen .site-row { grid-template-columns: 230px minmax(0, 1fr) 60px; padding: 9px 4px; }
+  body.bigscreen .site-row { grid-template-columns: 230px minmax(0, 1fr) auto 60px; padding: 9px 4px; }
   body.bigscreen .tbl-row { grid-template-columns: 170px minmax(0, 1fr) auto 66px; }
   body.bigscreen .pg-bar.sm { height: 16px; border-radius: 8px; }
   body.bigscreen .tbl-row .of { font-size: 14px; }
@@ -504,6 +508,7 @@
               <select id="siteSortSelect" class="ws-sort" onchange="onSiteSortChange()">
                 <option value="leastReceived">Sort: least received first</option>
                 <option value="mostReceived">Sort: most received first</option>
+                <option value="mostWishes">Sort: most wishes first</option>
                 <option value="name">Sort: alphabetical</option>
               </select>
               <div class="pg-legend" style="margin:0 0 6px;">
@@ -1904,7 +1909,7 @@ function hideCompleteError() {
   function getSiteSort() {
     // Older saved choices (least/most complete) fall back to least received
     const saved = localStorage.getItem('op_elf_sitesort_workshop');
-    return ['leastReceived', 'mostReceived', 'name'].indexOf(saved) !== -1 ? saved : 'leastReceived';
+    return ['leastReceived', 'mostReceived', 'mostWishes', 'name'].indexOf(saved) !== -1 ? saved : 'leastReceived';
   }
   function onSiteSortChange() {
     localStorage.setItem('op_elf_sitesort_workshop', document.getElementById('siteSortSelect').value);
@@ -1924,6 +1929,7 @@ function hideCompleteError() {
     names.sort((a, b) => {
       if (sortMode === 'name') return naturalCompare(a, b);
       const A = res.bySite[a], B = res.bySite[b];
+      if (sortMode === 'mostWishes' && A.total !== B.total) return B.total - A.total;
       const ra = receivedOf(A) / A.total, rb = receivedOf(B) / B.total;
       if (ra !== rb) return sortMode === 'mostReceived' ? rb - ra : ra - rb;
       return naturalCompare(a, b);
@@ -1939,6 +1945,7 @@ function hideCompleteError() {
       const p = pct(receivedOf(c), c.total);
       html += '<div class="site-row' + (openSite === name ? ' open' : '') + '" data-site="' + escHtml(name) + '" onclick="toggleSiteOpen(this.dataset.site)">'
         + '<span class="nm">' + escHtml(name) + '</span>' + progressBarHtml(c, c.total, true)
+        + '<span class="cnt">' + receivedOf(c) + '<span class="of"> / ' + c.total + '</span></span>' // received / wishes
         + '<span class="pc' + (done ? ' done' : '') + '"' + (!done ? ' style="color:#0b7c89;"' : '') + '>'
         + (done ? '✔' : p + '%') + '</span></div>';
       if (openSite === name) html += siteOpenListHtml(name, c);
@@ -1946,7 +1953,7 @@ function hideCompleteError() {
     document.getElementById('bySiteBody').innerHTML = html;
     document.getElementById('bySiteMoreBody').innerHTML = '';
     document.getElementById('siteListCaption').textContent =
-      '% = received (incl. partial and complete) · tap a site to see its open items';
+      'received / wishes · % = received (incl. partial and complete) · tap a site to see its open items';
     if (layoutReady && document.body.classList.contains('bigscreen')) arrangeWorkshop(lastSummary);
   }
 
