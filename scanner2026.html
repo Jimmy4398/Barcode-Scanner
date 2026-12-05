@@ -283,6 +283,10 @@
   .block.folded .block-header { border-bottom: 3px solid var(--elf-blue); border-radius: 10px; }
   .ov-pct-del { color: #15803d; }
   .pg-delivered { background: #22c55e; }
+  .pg-ontruck { background: #f59e0b; }
+  .tr-sub { font-size: 12px; font-weight: 800; color: var(--elf-dkpurple); margin: 10px 0 2px; }
+  .truck-lbl small { display: block; font-size: 10px; color: var(--dk-grey); font-weight: 400; }
+  body.bigscreen .truck-lbl small { font-size: 13px; }
   .tr-truck { text-align: center; font-weight: 800; color: var(--elf-purple); margin-bottom: 8px; font-size: 14px; }
   body.bigscreen .tr-truck { font-size: 20px; }
   .admin-preview-row { text-align: center; margin-top: 12px; font-size: 13px; color: var(--dk-grey); }
@@ -840,6 +844,17 @@
   const TRUCKS = ['Packing Day (Truck #1)', 'Packing Day (Truck #2)', 'Packing Day (Truck #3)', 'Packing Day (Truck #4)'];
   function isTruck(loc) { return /^Packing Day \(Truck/.test(String(loc || '')); }
 
+  // "Truck #2 (Blue table)" - from the Trucks 2026 tab, via the server
+  function truckWithTables(truck) {
+    const tables = (SERVER_CONFIG && SERVER_CONFIG.truckTables && SERVER_CONFIG.truckTables[truck])
+      || (lastSummary && lastSummary.transport && lastSummary.transport.byTruck && lastSummary.transport.byTruck[truck] && lastSummary.transport.byTruck[truck].tables) || [];
+    return shortLocationLabel(truck) + (tables.length ? ' (' + tables.join('/') + ' table)' : '');
+  }
+  // The truck an agency's gifts load onto (by its Packing Table), or '' if unknown
+  function expectedTruckFor(prefix) {
+    return (SERVER_CONFIG && SERVER_CONFIG.prefixTrucks && SERVER_CONFIG.prefixTrucks[prefix]) || '';
+  }
+
   function shortLocationLabel(loc) {
     return String(loc).replace(/^Packing Day \((.*)\)$/, '$1');
   }
@@ -1109,9 +1124,14 @@
       const prefix = String(code).split('-')[0].trim().toUpperCase();
       setColoredBox('confirmCode', FALLBACK_COLOR);
       document.getElementById('confirmCode').textContent = code;
+      const warn = document.getElementById('confirmWarn');
+      const goesOn = expectedTruckFor(prefix);
       if (!isTruck(dest) && prefix !== dest) {
-        const warn = document.getElementById('confirmWarn');
         warn.textContent = '⚠️ This gift belongs to ' + prefix + ', not ' + dest + '. Accept only if you\'re sure.';
+        warn.style.display = 'block';
+      } else if (isTruck(dest) && goesOn && goesOn !== dest) {
+        // Loading: its Packing Table goes on a different truck (Trucks 2026 tab)
+        warn.textContent = '⚠️ This gift goes on ' + truckWithTables(goesOn) + ', not ' + shortLocationLabel(dest) + '. Accept only if you\'re sure.';
         warn.style.display = 'block';
       }
       document.getElementById('confirmBlock').style.display = 'block';
@@ -1195,7 +1215,9 @@
   function acceptForTransport(code) {
     const loc = document.getElementById('locationSelect').value;
     const prefix = String(code).split('-')[0].trim().toUpperCase();
-    const odd = (!isTruck(loc) && prefix !== loc) ? ' · ⚠️ belongs to ' + prefix : '';
+    const goesOn = expectedTruckFor(prefix);
+    const odd = (!isTruck(loc) && prefix !== loc) ? ' · ⚠️ belongs to ' + prefix
+              : (isTruck(loc) && goesOn && goesOn !== loc) ? ' · ⚠️ goes on ' + shortLocationLabel(goesOn) : '';
     callApi('update', { barcode: code, field: 'Location', value: loc, view: 'transport' })
       .then(res => { hideProcessing(); addHistoryItem(code, res.success, res.success ? shortLocationLabel(loc) + odd + (res.demo ? ' · demo, not saved' : '') : res.error); pendingBarcode = null; resumeCamera(); })
       .catch(err => { hideProcessing(); addHistoryItem(code, false, err.message); pendingBarcode = null; resumeCamera(); });
@@ -2189,10 +2211,10 @@ function hideCompleteError() {
     const body = document.getElementById('transportBody');
     if (!t) { body.textContent = 'Update Code.gs to see transportation.'; return; }
     let html = '<div class="tr-truck">🚚 On trucks: ' + t.truck.toLocaleString() + ' · ✅ Delivered: ' + t.delivered.toLocaleString() + '</div>';
-    const perTruck = TRUCKS.map(k => shortLocationLabel(k) + ': ' + ((t.trucks && t.trucks[k]) || 0));
-    const oldTruck = (t.trucks && t.trucks['Packing Day (Truck)']) || 0;
-    if (oldTruck) perTruck.push('Truck (old): ' + oldTruck);
-    html += '<div style="text-align:center;font-size:12px;color:var(--dk-grey);margin:-4px 0 8px;">' + perTruck.join(' · ') + '</div>';
+    if (t.byTruck) html += trucksHtml(t);
+    else html += '<div style="text-align:center;font-size:12px;color:var(--dk-grey);margin:-4px 0 8px;">'
+      + TRUCKS.map(k => shortLocationLabel(k) + ': ' + ((t.trucks && t.trucks[k]) || 0)).join(' · ') + '</div>';
+    html += '<div class="tr-sub">Deliveries by agency</div>';
     const names = Object.keys(t.byAgency).sort(naturalCompare);
     if (!names.length) { body.innerHTML = html + '<div style="font-size:13px;color:var(--dk-grey);">No agencies for this selection.</div>'; return; }
     if (openAgency && !t.byAgency[openAgency]) openAgency = null;
@@ -2213,9 +2235,59 @@ function hideCompleteError() {
     html += '<div style="font-size:11px;color:var(--dk-grey);text-align:center;margin-top:4px;">Delivered / wishes · tap an agency to see its gifts</div>';
     body.innerHTML = html;
   }
+  // One row per truck: Delivered (green) + On the truck (amber) out of every gift
+  // whose Packing Table loads onto it. Tap for its agencies and what's still to load.
+  let openTruck = null;
+  function trucksHtml(t) {
+    let html = '<div class="tr-sub">Truck loading</div>'
+      + '<div class="pg-legend" style="margin:0 0 4px;"><span><i class="pg-delivered"></i>Delivered</span>'
+      + '<span><i class="pg-ontruck"></i>On the truck</span><span><i class="pg-notyet"></i>Not loaded yet</span></div>';
+    TRUCKS.forEach(k => {
+      const b = t.byTruck[k];
+      if (!b) return;
+      const w = n => (b.expected ? Math.min(100, n / b.expected * 100) : 0).toFixed(1) + '%';
+      const done = b.delivered + b.onTruck;
+      html += '<div class="tbl-row' + (openTruck === k ? ' open' : '') + '" data-truck="' + escHtml(k) + '" onclick="toggleTruckOpen(this.dataset.truck)">'
+        + '<span class="truck-lbl">🚚 ' + escHtml(shortLocationLabel(k).replace('Truck ', '')) + '<small>' + escHtml(b.tables.join('/') || 'no table') + '</small></span>'
+        + '<div class="pg-bar sm"><div class="pg-delivered" style="width:' + w(b.delivered) + '"></div><div class="pg-ontruck" style="width:' + w(b.onTruck) + '"></div></div>'
+        + '<span class="cnt">' + done + '<span class="of"> / ' + b.expected + '</span></span>'
+        + '<span class="tp" style="color:#b45309;">' + (b.expected ? pct(done, b.expected) + '%' : '') + '</span></div>';
+      if (openTruck === k) html += truckOpenHtml(k, b);
+    });
+    if (t.noTruck) html += '<div style="font-size:11px;color:var(--dk-grey);text-align:center;">' + t.noTruck
+      + ' wish' + (t.noTruck === 1 ? '' : 'es') + ' with no truck (blank Packing Table, or a table not on the Trucks 2026 tab)</div>';
+    return html;
+  }
+  function truckOpenHtml(k, b) {
+    let html = '<div class="site-open"><div style="border:none;color:var(--dk-grey);">' + b.expected + ' gifts · '
+      + b.onTruck + ' on the truck · ' + b.delivered + ' delivered · ' + b.toLoad.length + ' still to load</div>';
+    if (b.otherTruck) html += '<div style="border:none;color:var(--incomplete);">⚠️ ' + b.otherTruck + ' of its gifts are on another truck</div>';
+    const ags = Object.keys(b.agencies).sort(naturalCompare);
+    if (ags.length) html += '<div class="ld-sub">Agencies on this truck</div><div style="border:none;">'
+      + ags.map(a => '<b>' + escHtml(a) + '</b> ' + b.agencies[a].delivered + '/' + b.agencies[a].total).join(' · ') + '</div>';
+    html += '<div class="ld-sub">Still to load</div>';
+    if (!b.toLoad.length) return html + '<div style="border:none;">🎉 Everything for this truck is loaded!</div></div>';
+    // One line per agency, its codes wrapped together (a truck can have hundreds)
+    const byAg = {};
+    b.toLoad.forEach(it => { (byAg[it.a || '?'] = byAg[it.a || '?'] || []).push(it); });
+    Object.keys(byAg).sort(naturalCompare).forEach(a => {
+      const list = byAg[a].sort((x, y) => naturalCompare(x.c, y.c)).map(it => it.o
+        ? '<span style="color:#991b1b;font-weight:700;">' + escHtml(it.c) + ' (⚠️ on ' + escHtml(shortLocationLabel(it.o)) + ')</span>'
+        : escHtml(it.c)).join(', ');
+      html += '<div style="line-height:1.5;"><b>' + escHtml(a) + ' (' + byAg[a].length + '):</b> ' + list + '</div>';
+    });
+    return html + '</div>';
+  }
+  function toggleTruckOpen(k) {
+    openTruck = (openTruck === k) ? null : k;
+    if (lastSummary) renderTransport(lastSummary);
+    if (document.body.classList.contains('bigscreen')) arrangeWorkshop(lastSummary);
+  }
+
   function toggleAgencyOpen(a) {
     openAgency = (openAgency === a) ? null : a;
     if (lastSummary) renderTransport(lastSummary);
+    if (document.body.classList.contains('bigscreen')) arrangeWorkshop(lastSummary);
   }
 
   // ---- Fold / unfold boxes ----
