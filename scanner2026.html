@@ -289,6 +289,9 @@
   .pg-delivered { background: #22c55e; }
   .pg-ontruck { background: #f59e0b; }
   .tr-sub { font-size: 12px; font-weight: 800; color: var(--elf-dkpurple); margin: 10px 0 2px; }
+  .truck-sub { grid-column: 1 / -1; font-size: 11px; color: var(--dk-grey); margin-top: -5px; white-space: nowrap; }
+  .truck-sub b { color: var(--incomplete); }
+  body.bigscreen .truck-sub { font-size: 14px; }
   .truck-lbl small { display: block; font-size: 10px; color: var(--dk-grey); font-weight: 400; }
   body.bigscreen .truck-lbl small { font-size: 13px; }
   .tr-truck { text-align: center; font-weight: 800; color: var(--elf-purple); margin-bottom: 8px; font-size: 14px; }
@@ -2255,13 +2258,17 @@ function hideCompleteError() {
     TRUCKS.forEach(k => {
       const b = t.byTruck[k];
       if (!b) return;
-      const w = n => (b.expected ? Math.min(100, n / b.expected * 100) : 0).toFixed(1) + '%';
+      // Even 1 gift shows as a visible sliver (at least 4px) instead of disappearing
+      const w = n => !n ? '0%' : 'max(4px, ' + (b.expected ? Math.min(100, n / b.expected * 100) : 0).toFixed(1) + '%)';
       const done = b.delivered + b.onTruck;
       html += '<div class="tbl-row' + (openTruck === k ? ' open' : '') + '" data-truck="' + escHtml(k) + '" onclick="toggleTruckOpen(this.dataset.truck)">'
-        + '<span class="truck-lbl">🚚 ' + escHtml(shortLocationLabel(k).replace('Truck ', '')) + '<small>' + escHtml(b.tables.join('/') || 'no table') + '</small></span>'
+        + '<span class="truck-lbl">🚚 ' + escHtml(shortLocationLabel(k).replace('Truck ', '')) + '</span>'
         + '<div class="pg-bar sm"><div class="pg-delivered" style="width:' + w(b.delivered) + '"></div><div class="pg-ontruck" style="width:' + w(b.onTruck) + '"></div></div>'
         + '<span class="cnt">' + done + '<span class="of"> / ' + b.expected + '</span></span>'
-        + '<span class="tp" style="color:#b45309;">' + (b.expected ? pct(done, b.expected) + '%' : '') + '</span></div>';
+        + '<span class="tp" style="color:#b45309;">' + (b.expected ? pct(done, b.expected) + '%' : '') + '</span>'
+        // Table color, plus any misloads, on one full-width line under the truck
+        + '<span class="truck-sub">' + escHtml(b.tables.join('/') || 'no table')
+        + (b.otherTruck ? ' · <b>⚠️ ' + b.otherTruck + ' on another truck</b>' : '') + '</span></div>';
       if (openTruck === k) html += truckOpenHtml(k, b);
     });
     if (t.noTruck) html += '<div style="font-size:11px;color:var(--dk-grey);text-align:center;">' + t.noTruck
