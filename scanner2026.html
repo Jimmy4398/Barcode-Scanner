@@ -4,6 +4,23 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Operation Elf Scanner</title>
+<script>
+  /* If this browser blocks storage (some private-browsing modes do), use an
+     in-memory stand-in so the app still works - settings just won't be
+     remembered after the page closes. */
+  (function () {
+    var ok = false;
+    try { var k = '__op_elf_test'; window.localStorage.setItem(k, '1'); window.localStorage.removeItem(k); ok = true; } catch (e) {}
+    if (!ok) {
+      var mem = {};
+      var fake = { getItem: function (k) { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+                   setItem: function (k, v) { mem[k] = String(v); }, removeItem: function (k) { delete mem[k]; },
+                   clear: function () { mem = {}; }, key: function (i) { return Object.keys(mem)[i] || null; },
+                   get length() { return Object.keys(mem).length; } };
+      try { Object.defineProperty(window, 'localStorage', { value: fake, configurable: true }); } catch (e) {}
+    }
+  })();
+</script>
 <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script src="https://accounts.google.com/gsi/client" async defer onload="initGoogleSignIn()"></script>
 <style>
@@ -115,6 +132,36 @@
   .ws-toolbar button { flex: 1; }
   .ws-asof { font-size: 11px; color: var(--dk-grey); text-align: center; margin: -4px 0 10px; }
   .ws-countdown { text-align: center; padding: 12px; }
+  .ws-countdown.party { position: relative; overflow: hidden; min-height: 96px; background: #fffaf0; }
+  .party-text { position: relative; z-index: 1; background: rgba(255,255,255,0.78); display: inline-block; padding: 8px 18px; border-radius: 12px; margin-top: 14px;
+                font-size: 30px; font-weight: 800; color: var(--elf-purple); line-height: 1.1; }
+  body.bigscreen .party-text { font-size: 52px; margin-top: 30px; }
+  .ws-countdown.delivery { background: #f0fdf4; padding: 14px 12px 0; overflow: hidden; }
+  .delivery-road { position: relative; height: 40px; margin: 6px -12px 0; border-bottom: 4px solid #86efac;
+                   background: repeating-linear-gradient(90deg, transparent 0 18px, #bbf7d0 18px 30px) bottom / 100% 3px no-repeat; }
+  .delivery-road span { position: absolute; bottom: 2px; left: 100%; line-height: 1; animation-name: drive; animation-timing-function: linear; animation-iteration-count: infinite; }
+  @keyframes drive { from { left: 100%; } to { left: -60px; } }
+  body.bigscreen .delivery-road { height: 70px; }
+  body.bigscreen .delivery-road span { transform: scale(1.8); transform-origin: bottom left; }
+  @media (prefers-reduced-motion: reduce) {
+    .delivery-road span { animation: none !important; }
+    .delivery-road span:nth-child(1) { left: 12%; } .delivery-road span:nth-child(2) { left: 40%; }
+    .delivery-road span:nth-child(3) { left: 64%; } .delivery-road span:nth-child(4) { left: 86%; }
+  }
+  .delivery-text { margin-top: 0; color: #15803d; background: none; }
+  .thanks-text { font-size: 24px; margin-top: 10px; }
+  body.bigscreen .thanks-text { font-size: 44px; }
+  body.bigscreen .delivery-text { margin-top: 0; }
+  .party-confetti { position: absolute; inset: 0; pointer-events: none; }
+  .party-confetti i { position: absolute; top: -14px; opacity: 0.9; animation-name: partyfall; animation-timing-function: linear; animation-iteration-count: infinite; }
+  @keyframes partyfall { 0% { transform: translateY(0) rotate(0deg); } 100% { transform: translateY(160px) rotate(540deg); } }
+  body.bigscreen .ws-countdown.party { min-height: 150px; }
+  @keyframes partyfallbig { 0% { transform: translateY(0) rotate(0deg); } 100% { transform: translateY(220px) rotate(540deg); } }
+  body.bigscreen .party-confetti i { animation-name: partyfallbig; }
+  @media (prefers-reduced-motion: reduce) {
+    .party-confetti i { animation: none !important; top: auto; }
+    .party-confetti i:nth-child(odd) { top: 12%; } .party-confetti i:nth-child(3n) { top: 55%; } .party-confetti i:nth-child(4n) { top: 80%; }
+  }
   .ws-countdown .num { font-size: 34px; font-weight: 800; color: var(--elf-purple); line-height: 1; }
   .ws-countdown .lbl { font-size: 13px; color: var(--dk-grey); margin-top: 4px; }
   .pg-bar { display: flex; height: 18px; border-radius: 9px; overflow: hidden; background: var(--pg-notyet); }
@@ -138,12 +185,13 @@
   body.bigscreen .ov-pct { font-size: 34px; }
   .pg-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--dk-grey); margin-top: 8px; }
   .pg-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
-  .ws-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
-  .ws-tile { background: white; border-radius: 10px; border: 2px solid var(--elf-blue); padding: 8px 10px; }
-  .ws-tile .lbl { font-size: 11px; color: var(--dk-grey); }
-  .ws-tile .val { font-size: 22px; font-weight: 800; color: var(--elf-dkpurple); }
+  /* The 4 count cards sit in one compact row */
+  .ws-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px; }
+  .ws-tile { background: white; border-radius: 8px; border: 2px solid var(--elf-blue); padding: 4px 6px; text-align: center; }
+  .ws-tile .lbl { font-size: 10px; color: var(--dk-grey); line-height: 1.15; min-height: 2.3em; display: flex; align-items: center; justify-content: center; }
+  .ws-tile .val { font-size: 16px; font-weight: 800; color: var(--elf-dkpurple); line-height: 1.15; }
   .ws-tile .val.warn { color: var(--incomplete); }
-  .ws-tile .pct { font-size: 11px; color: var(--dk-grey); font-weight: 400; }
+  .ws-tile .pct { display: block; font-size: 10px; color: var(--dk-grey); font-weight: 400; }
   .ws-tile { cursor: pointer; }
   .ws-tile.selected { background: #f5f0fa; border-color: var(--elf-purple); }
   .ws-tile .tap { font-size: 10px; color: var(--elf-purple); }
@@ -198,13 +246,20 @@
   .confetti { position: absolute; top: -12px; width: 8px; height: 12px; border-radius: 2px; animation: fall linear forwards; }
   @keyframes fall { to { transform: translateY(105vh) rotate(720deg); } }
   .milestone-msg { position: fixed; left: 50%; top: 30%; transform: translateX(-50%); background: white; border: 3px solid var(--elf-purple); border-radius: 14px; padding: 14px 20px; font-size: 18px; font-weight: 800; color: var(--elf-purple); z-index: 1000; text-align: center; }
-  body.bigscreen #phone { max-width: 1200px; border-radius: 16px; }
+  body.bigscreen #phone { max-width: none; margin: 8px; border-radius: 16px; min-height: calc(100vh - 16px); } /* whole page width on laptops/tablets */
   body.bigscreen .logo-card, body.bigscreen #footerLink { display: none; }
-  body.bigscreen #workshopGrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+  /* Big Screen: 2 columns (3 on very wide screens, 1 on a phone). layoutBigScreen()
+     drops each box into whichever column is shorter, so both sides stay even. */
+  body.bigscreen #workshopGrid { display: grid; grid-template-columns: repeat(var(--ws-cols, 2), minmax(0, 1fr)); column-gap: 16px; align-items: start; }
+  body.bigscreen #countdownBlock { grid-column: 1 / -1; }
+  body.bigscreen #adminPreviewBanner { display: none !important; } /* no "Previewing as a non-admin" note on the Big Screen */
+  #wsThirdCol { display: none; }
+  body.bigscreen #wsThirdCol.on { display: block; }
   body.bigscreen .ws-countdown .num { font-size: 56px; }
   body.bigscreen .pg-head .big { font-size: 40px; }
   body.bigscreen .pg-bar { height: 30px; border-radius: 15px; }
-  body.bigscreen .ws-tile .val { font-size: 34px; }
+  body.bigscreen .ws-tile .val { font-size: 22px; }
+  body.bigscreen .ws-tile .lbl, body.bigscreen .ws-tile .pct { font-size: 12px; }
   body.bigscreen .site-row, body.bigscreen .tbl-row { font-size: 18px; }
   body.bigscreen .site-row { grid-template-columns: 230px minmax(0, 1fr) 60px; padding: 9px 4px; }
   body.bigscreen .tbl-row { grid-template-columns: 170px minmax(0, 1fr) auto 66px; }
@@ -213,7 +268,6 @@
   body.bigscreen .tbl-row .tp { font-size: 20px; }
   body.bigscreen .site-open { font-size: 15px; max-height: 360px; }
   body.bigscreen #bySiteBody { max-height: none; }
-  @media (max-width: 700px) { body.bigscreen #workshopGrid { display: block; } }
 
   .rebuild-link { text-align: center; font-size: 13px; margin: -2px 0 8px; }
   .rebuild-link a { font-weight: 700; color: var(--elf-purple); text-decoration: none; }
@@ -221,6 +275,20 @@
   .rebuild-link a.signin { font-weight: 700; text-decoration: underline; }
   #dataAsOf { white-space: pre-line; line-height: 1.5; }
   .ws-asof.stale { background: #fef3c7; color: #92400e; border-radius: 8px; padding: 6px 8px; font-weight: 700; }
+  .confirm-warn { background: #fee2e2; color: #991b1b; border: 2px solid #dc2626; border-radius: 8px; padding: 6px 10px; margin: 6px 0; font-weight: 700; font-size: 14px; text-align: center; }
+  .block-header.foldable { cursor: pointer; user-select: none; }
+  .block-header.foldable::after { content: '▾'; float: right; }
+  .block.folded .block-header.foldable::after { content: '▸'; }
+  .block.folded .block-body { display: none; }
+  .block.folded .block-header { border-bottom: 3px solid var(--elf-blue); border-radius: 10px; }
+  .ov-pct-del { color: #15803d; }
+  .pg-delivered { background: #22c55e; }
+  .tr-truck { text-align: center; font-weight: 800; color: var(--elf-purple); margin-bottom: 8px; font-size: 14px; }
+  body.bigscreen .tr-truck { font-size: 20px; }
+  .admin-preview-row { text-align: center; margin-top: 12px; font-size: 13px; color: var(--dk-grey); }
+  .admin-preview-row label { cursor: pointer; background: white; border: 2px solid var(--elf-blue); border-radius: 20px; padding: 6px 14px; display: inline-flex; gap: 6px; align-items: center; }
+  .admin-preview-banner { background: #ede9fe; color: #5b21b6; border: 2px dashed #8b5cf6; border-radius: 10px; padding: 6px 12px; margin-bottom: 12px; font-size: 13px; font-weight: 700; text-align: center; }
+  body.bigscreen .admin-preview-row { display: none !important; }
   .demo-banner { background: #fef3c7; color: #92400e; border: 2px dashed #f59e0b; border-radius: 10px; padding: 8px 12px; margin-bottom: 12px; font-size: 14px; text-align: center; }
 
   #footerLink { text-align: center; margin-top: 10px; margin-bottom: 4px; display: block;}
@@ -262,6 +330,7 @@
     <div class="logo-card"><img class="logo" src="data:image/png;base64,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" alt="Operation Elf"></div>
 
     <div id="status"></div>
+    <div id="adminPreviewBanner" class="admin-preview-banner" style="display:none;">👁 Previewing as a non-admin · untick at the bottom to switch back</div>
     <div id="demoBanner" class="demo-banner" style="display:none;">🎭 <b>Demo mode</b>: nothing you scan is saved. Feel free to play!</div>
 
     <div class="block">
@@ -271,6 +340,7 @@
           <option value="sitehost">Site Host Elf</option>
           <option value="packing">Packing Day Elf</option>
           <option value="guiding">Fairy Godmother</option>
+          <option value="transport">Transportation Elf</option>
           <option value="workshop">Santa's Workshop</option>
         </select>
       </div>
@@ -322,6 +392,7 @@
           <div id="confirmBlock">
             <div style="font-size:12px;color:#666;text-align:center;margin-top:10px;">Scanned:</div>
             <div class="scanned-code" id="confirmCode"></div>
+            <div id="confirmWarn" class="confirm-warn" style="display:none;"></div>
             <div class="confirm-btns">
               <button class="btn-accept" id="acceptBtn" onclick="acceptScan()">✅ Accept</button>
               <button class="btn-decline" onclick="declineScan()">❌ Decline</button>
@@ -387,7 +458,7 @@
             <div class="block-body no-header ws-countdown" id="countdownBody"></div>
           </div>
 
-          <div class="block">
+          <div class="block" id="overallBlock">
             <div class="block-header">Overall Progress</div>
             <div class="block-body" id="overallBody">Loading...</div>
           </div>
@@ -398,15 +469,20 @@
             <div class="block-body" id="bucketListBody"></div>
           </div>
 
-          <div class="block" id="packingTablesBlock">
-            <div class="block-header">Packing Day Tables</div>
+          <div class="block" id="packingTablesBlock" data-fold="tables">
+            <div class="block-header foldable" onclick="toggleFold('tables')">Packing Day Tables</div>
             <div class="block-body" id="packingTablesBody">Loading...</div>
+          </div>
+
+          <div class="block" id="transportBlock" data-fold="transport">
+            <div class="block-header foldable" onclick="toggleFold('transport')">🚚 Transportation</div>
+            <div class="block-body" id="transportBody">Loading...</div>
           </div>
         </div>
 
         <div id="wsRightCol">
-          <div class="block" id="bySiteBlock">
-            <div class="block-header">By Site Host</div>
+          <div class="block" id="bySiteBlock" data-fold="sites">
+            <div class="block-header foldable" onclick="toggleFold('sites')">By Site Host</div>
             <div class="block-body">
               <select id="siteSortSelect" class="ws-sort" onchange="onSiteSortChange()">
                 <option value="leastReceived">Sort: least received first</option>
@@ -422,8 +498,13 @@
             </div>
           </div>
 
-          <div class="block" id="findGiftBlock">
-            <div class="block-header">🔎 Find a Gift</div>
+          <div class="block" id="bySiteMore" style="display:none;">
+            <div class="block-header">By Site Host (continued)</div>
+            <div class="block-body"><div id="bySiteMoreBody"></div></div>
+          </div>
+
+          <div class="block" id="findGiftBlock" data-fold="find">
+            <div class="block-header foldable" onclick="toggleFold('find')">🔎 Find a Gift</div>
             <div class="block-body">
               <div class="manual-row">
                 <input type="text" id="findInput" placeholder="Enter gift code" onkeydown="if(event.key==='Enter')findGift()">
@@ -438,6 +519,9 @@
       </div>
     </div>
 
+    <div id="adminPreviewRow" class="admin-preview-row" style="display:none;">
+      <label><input type="checkbox" id="adminPreviewToggle" onchange="toggleNonAdminPreview(this.checked)"> 👁 View as non-admin</label>
+    </div>
     <div id="footerLink"><a href="#" onclick="signOut();return false;"><span id="signedInAs"></span>&#8213;Sign out</a></div>
   </div>
 
@@ -485,7 +569,7 @@
  * NOT in that map, so they're automatically exempt from ever greying out
  * Accept - this is by design, not a bug.
  * TRUCK IS SPECIAL: it doesn't just skip the mismatch check, it skips the
- * server lookup ENTIRELY (see the `!== 'Packing Day (Truck)'` condition in
+ * server lookup ENTIRELY (any of the four trucks - see `isTruck()` in
  * beginScan) - a deliberate speed optimization since Truck never needs a
  * color check at all. If Truck-related color logic ever looks "missing",
  * this is why.
@@ -577,9 +661,27 @@
   function setLocation(view, val) { localStorage.setItem('op_elf_loc_' + view, val); }
   function getLocationFilter() { return localStorage.getItem('op_elf_locfilter_workshop') || 'All'; }
   function setLocationFilter(val) { localStorage.setItem('op_elf_locfilter_workshop', val); }
-  function getSiteFilter() { return localStorage.getItem('op_elf_site_workshop') || 'All'; }
+  // The Dropoff and Agency filters are Admin-only (Team tab Admin checkbox); for
+  // everyone else they always read "All" (the server enforces this too).
+  // Admins can tick "View as non-admin" at the bottom of the page to preview what
+  // everyone else sees. It only changes this page's display, never real access.
+  function isRealAdmin() { return !!(SERVER_CONFIG && SERVER_CONFIG.admin); }
+  function isPreviewingNonAdmin() { try { return localStorage.getItem('op_elf_view_as_nonadmin') === '1'; } catch (e) { return false; } }
+  function isAdminUser() { return isRealAdmin() && !isPreviewingNonAdmin(); }
+  function toggleNonAdminPreview(on) {
+    try { localStorage.setItem('op_elf_view_as_nonadmin', on ? '1' : '0'); } catch (e) {}
+    updateAdminPreviewUI();
+    renderView(); // re-draws the view (and reloads the dashboard) with or without admin items
+  }
+  function updateAdminPreviewUI() {
+    const real = isRealAdmin(), previewing = real && isPreviewingNonAdmin();
+    document.getElementById('adminPreviewRow').style.display = real ? 'block' : 'none';
+    document.getElementById('adminPreviewToggle').checked = previewing;
+    document.getElementById('adminPreviewBanner').style.display = previewing ? 'block' : 'none';
+  }
+  function getSiteFilter() { return isAdminUser() ? (localStorage.getItem('op_elf_site_workshop') || 'All') : 'All'; }
   function setSiteFilter(val) { localStorage.setItem('op_elf_site_workshop', val); }
-  function getDropoffFilter() { return localStorage.getItem('op_elf_dropoff_workshop') || 'All'; }
+  function getDropoffFilter() { return isAdminUser() ? (localStorage.getItem('op_elf_dropoff_workshop') || 'All') : 'All'; }
   function setDropoffFilter(val) { localStorage.setItem('op_elf_dropoff_workshop', val); }
 
   function showStatus(msg, ok, elId) {
@@ -669,7 +771,7 @@
       SERVER_CONFIG = res;
       USER_ROLE = res.role;
       USER_EMAIL = res.email;
-      document.getElementById('signedInAs').textContent = 'Signed in as ' + USER_EMAIL;
+      document.getElementById('signedInAs').textContent = 'Signed in as ' + (res.name || USER_EMAIL);
       document.getElementById('gate').style.display = 'none';
       document.getElementById('phone').style.display = 'block';
       initApp();
@@ -706,7 +808,7 @@
     // this year). The local ROLE_VIEWS list is only a fallback for an old server.
     const allowed = (SERVER_CONFIG && SERVER_CONFIG.views && SERVER_CONFIG.views.length)
       ? SERVER_CONFIG.views
-      : (ROLE_VIEWS[USER_ROLE] || ['packing']).filter(v => v !== 'sitehost');
+      : (ROLE_VIEWS[USER_ROLE] || ['packing']);
     const viewSelect = document.getElementById('viewSelect');
     Array.from(viewSelect.options).forEach(opt => { if (allowed.indexOf(opt.value) === -1) opt.remove(); });
 
@@ -733,6 +835,11 @@
   }
 
   // "Packing Day (Yellow Table)" -> "Yellow Table". Display only.
+  // The four trucks. Any truck (and the old single "Packing Day (Truck)") is a
+  // quick scan with no sheet look-up, in Packing Day Elf and Transportation Elf.
+  const TRUCKS = ['Packing Day (Truck #1)', 'Packing Day (Truck #2)', 'Packing Day (Truck #3)', 'Packing Day (Truck #4)'];
+  function isTruck(loc) { return /^Packing Day \(Truck/.test(String(loc || '')); }
+
   function shortLocationLabel(loc) {
     return String(loc).replace(/^Packing Day \((.*)\)$/, '$1');
   }
@@ -741,6 +848,8 @@
     if (view === 'sitehost') return SERVER_CONFIG.recSiteOptions;
     if (view === 'packing') return SERVER_CONFIG.packingOptions;
     if (view === 'guiding') return [GUIDING_LOCATION];
+    // Transportation Elf: the four trucks first, then every code prefix A-Z (built by the server)
+    if (view === 'transport') return (SERVER_CONFIG.transportOptions && SERVER_CONFIG.transportOptions.length) ? SERVER_CONFIG.transportOptions : TRUCKS.slice();
     return SERVER_CONFIG.recSiteOptions.concat(SERVER_CONFIG.packingOptions);
   }
 
@@ -761,7 +870,10 @@
     'Packing Day (Blue Table)': { bg: '#60A5FA', color: '#111827' },
     'Packing Day (Pink Table)': { bg: '#F472B6', color: '#111827' },
     'Packing Day (Purple Table)': { bg: '#A78BFA', color: '#111827' },
-    'Packing Day (Truck)': { bg: '#E5E7EB', color: '#111827' },
+    'Packing Day (Truck #1)': { bg: '#E5E7EB', color: '#111827' },
+    'Packing Day (Truck #2)': { bg: '#E5E7EB', color: '#111827' },
+    'Packing Day (Truck #3)': { bg: '#E5E7EB', color: '#111827' },
+    'Packing Day (Truck #4)': { bg: '#E5E7EB', color: '#111827' },
   };
 
   function applyPackingSelectColor() {
@@ -808,12 +920,13 @@
   }
 
   function renderView() {
-    const isScanRole = (currentView === 'sitehost' || currentView === 'packing' || currentView === 'guiding');
+    const isScanRole = (currentView === 'sitehost' || currentView === 'packing' || currentView === 'guiding' || currentView === 'transport');
     const isSeasonGated = (currentView === 'packing' || currentView === 'guiding') && !!(SERVER_CONFIG && SERVER_CONFIG.seasonOff);
     const showLocation = (isScanRole && !isSeasonGated); // Workshop has no Location filter - tap a Packing Day row instead
     document.getElementById('locationBlock').style.display = showLocation ? 'block' : 'none';
-    document.getElementById('dropoffBlock').style.display = (currentView === 'workshop') ? 'block' : 'none';
-    document.getElementById('siteBlock').style.display = (currentView === 'workshop') ? 'block' : 'none';
+    const showFilters = (currentView === 'workshop' && isAdminUser()); // Dropoff + Agency: Admin only
+    document.getElementById('dropoffBlock').style.display = showFilters ? 'block' : 'none';
+    document.getElementById('siteBlock').style.display = showFilters ? 'block' : 'none';
     // Workshop packs its two filters (Dropoff, Agency) into one row with short labels; scan views keep the full-width Current Location
     document.getElementById('filterRow').classList.toggle('compact', currentView === 'workshop');
     document.getElementById('dropoffHeader').textContent = (currentView === 'workshop') ? 'Dropoff' : 'Dropoff Location:';
@@ -842,9 +955,14 @@
       document.getElementById('dropoffSelect').value = getDropoffFilter();
 
       loadSummary(); // also refreshes the Agency + Dropoff dropdowns from live data
+      // Admin-only (Team tab Admin checkbox): Find a Gift. The server refuses it too.
+      const isAdmin = isAdminUser();
+      document.getElementById('findGiftBlock').style.display = isAdmin ? '' : 'none';
+      if (!isAdmin) stopFindScanner();
     }
     applyPackingSelectColor();
     updateDemoBanner(); // also on the very first screen after sign-in
+    updateAdminPreviewUI();
   }
 
   function resetScanUI() {
@@ -875,7 +993,7 @@
 
   function updateDemoBanner() {
     setModeClass(SERVER_CONFIG && SERVER_CONFIG.mode);
-    const scanning = (currentView === 'packing' || currentView === 'guiding');
+    const scanning = (currentView === 'packing' || currentView === 'guiding' || currentView === 'transport');
     document.getElementById('demoBanner').style.display = (scanning && SERVER_CONFIG && SERVER_CONFIG.demo) ? 'block' : 'none';
   }
 
@@ -981,8 +1099,27 @@
     pendingBarcode = code;
     pendingItemTable = null;
     if (scanner) { try { scanner.pause(true); } catch (e) {} }
+    document.getElementById('confirmWarn').style.display = 'none';
 
-    if (currentView === 'packing' && document.getElementById('locationSelect').value !== 'Packing Day (Truck)') {
+    // Transportation Elf: quick scan like the Truck - no sheet look-up. The
+    // agency is the part of the code before the dash, so a mismatch can be
+    // spotted right here; it's a warning only, Accept still works.
+    if (currentView === 'transport') {
+      const dest = document.getElementById('locationSelect').value;
+      const prefix = String(code).split('-')[0].trim().toUpperCase();
+      setColoredBox('confirmCode', FALLBACK_COLOR);
+      document.getElementById('confirmCode').textContent = code;
+      if (!isTruck(dest) && prefix !== dest) {
+        const warn = document.getElementById('confirmWarn');
+        warn.textContent = '⚠️ This gift belongs to ' + prefix + ', not ' + dest + '. Accept only if you\'re sure.';
+        warn.style.display = 'block';
+      }
+      document.getElementById('confirmBlock').style.display = 'block';
+      setAcceptEnabled(true);
+      return;
+    }
+
+    if (currentView === 'packing' && !isTruck(document.getElementById('locationSelect').value)) {
       setColoredBox('confirmCode', FALLBACK_COLOR);
       document.getElementById('confirmCode').textContent = code + ' (checking...)';
       document.getElementById('confirmBlock').style.display = 'block';
@@ -1039,6 +1176,7 @@
     document.getElementById('confirmBlock').style.display = 'none';
     showProcessing('Working…');
     if (currentView === 'packing') acceptForPacking(code);
+    else if (currentView === 'transport') acceptForTransport(code);
     else if (currentView === 'sitehost') acceptForSiteHost(code);
     else if (currentView === 'guiding') acceptForGuiding(code);
   }
@@ -1048,6 +1186,18 @@
     const loc = document.getElementById('locationSelect').value;
     callApi('update', { barcode: code, field: 'Location', value: loc, view: 'packing' })
       .then(res => { hideProcessing(); addHistoryItem(code, res.success, res.success ? shortLocationLabel(loc) + (res.demo ? ' · demo, not saved' : '') : res.error); pendingBarcode = null; resumeCamera(); })
+      .catch(err => { hideProcessing(); addHistoryItem(code, false, err.message); pendingBarcode = null; resumeCamera(); });
+  }
+
+  // ---------- Transportation Elf ----------
+  // Same save as Packing Day Elf, under its own view (the server only lets it
+  // set Location to the Truck or an agency code).
+  function acceptForTransport(code) {
+    const loc = document.getElementById('locationSelect').value;
+    const prefix = String(code).split('-')[0].trim().toUpperCase();
+    const odd = (!isTruck(loc) && prefix !== loc) ? ' · ⚠️ belongs to ' + prefix : '';
+    callApi('update', { barcode: code, field: 'Location', value: loc, view: 'transport' })
+      .then(res => { hideProcessing(); addHistoryItem(code, res.success, res.success ? shortLocationLabel(loc) + odd + (res.demo ? ' · demo, not saved' : '') : res.error); pendingBarcode = null; resumeCamera(); })
       .catch(err => { hideProcessing(); addHistoryItem(code, false, err.message); pendingBarcode = null; resumeCamera(); });
   }
 
@@ -1345,12 +1495,14 @@ function hideCompleteError() {
       return;
     }
     renderDataAsOf(res);
-    renderCountdown(res.packingDate);
+    renderCountdown(res.packingDate, res);
     renderOverall(res.progress, res.totalWishes);
     renderTiles(res.progress, res.totalWishes);
     renderBySite();
     renderPackingTables(res);
-    arrangeWorkshop(res.mode);
+    renderTransport(res);
+    applyFolds(res.mode);
+    arrangeWorkshop(res);
     setModeClass(res.mode);
     checkMilestones(res.progress, res.totalWishes);
   }
@@ -1358,13 +1510,12 @@ function hideCompleteError() {
   function renderDataAsOf(res) {
     const now = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZone: APP_TIME_ZONE, timeZoneName: 'short' });
     // One fact per line (the line has white-space: pre-line):
-    //   mode / website file created / loaded
+    //   website file created / loaded (Packing Day adds a mode line first)
     const lines = [];
     if (res.importBlocked === 'packingDay') {
       lines.push('Packing Day mode · live sheet, website imports off');
       if (res.dataAsOf) lines.push('Last download ' + res.dataAsOf);
     } else {
-      if (res.mode === 'prepacking') lines.push('Pre-Packing mode');
       // Only the file's creation time matters here; the download time is shown
       // only if the website didn't say when the file was created
       if (res.dataExported) lines.push('Website file created ' + res.dataExported);
@@ -1375,7 +1526,7 @@ function hideCompleteError() {
 
     // The website file only changes when someone presses the button on the
     // report page, so warn when it's old and offer a link to that page.
-    const importsOn = res.importBlocked !== 'packingDay';
+    const importsOn = res.importBlocked !== 'packingDay' && isAdminUser(); // website-pull items are admin-only
     const ageHrs = importsOn ? hoursSince(res.dataExported) : null;
     const stale = ageHrs !== null && ageHrs >= STALE_FILE_HOURS;
     if (stale) text = '⚠️ Tap Rebuild above for fresh data\n' + text;
@@ -1403,19 +1554,140 @@ function hideCompleteError() {
     return Math.max(0, (now.getTime() - t) / 3600000);
   }
 
-  // Box order follows the season: in Pre-Packing mode By Site Host comes
-  // before Packing Day Tables (nothing is at the tables yet); in Packing Day
-  // mode the tables come first. On the big screen both columns are visible
-  // side by side, so the tables stay in the left column.
-  function arrangeWorkshop(mode) {
-    const tables = document.getElementById('packingTablesBlock');
-    const bySite = document.getElementById('bySiteBlock');
-    if (mode === 'prepacking' && !document.body.classList.contains('bigscreen')) {
-      bySite.after(tables);
-    } else {
-      document.getElementById('bucketListBlock').after(tables);
+  // Box order follows the stage of the season (same stages as the countdown card):
+  //   before Packing Day : By Site Host, Packing Day Tables, Transportation
+  //   Packing Day        : Packing Day Tables, Transportation, By Site Host
+  //   after Packing Day  : Transportation, Packing Day Tables, By Site Host
+  // The same order on a phone and on the Big Screen (where the boxes are
+  // spread across balanced columns). Find a Gift always stays last.
+  function seasonStage(res) {
+    const dateStr = res && res.packingDate;
+    if (dateStr) {
+      const parts = String(dateStr).split('-').map(Number);
+      const target = new Date(parts[0], parts[1] - 1, parts[2]);
+      const today = new Date(); today.setHours(0, 0, 0, 0);
+      const days = Math.round((target - today) / 86400000);
+      return days > 0 ? 'before' : days === 0 ? 'day' : 'after';
     }
+    return (res && res.mode === 'packingday') ? 'day' : 'before';
   }
+
+  function stageOrderIds(res) {
+    const stage = seasonStage(res);
+    return stage === 'before' ? ['bySiteBlock', 'packingTablesBlock', 'transportBlock']
+         : stage === 'day' ? ['packingTablesBlock', 'transportBlock', 'bySiteBlock']
+         : ['transportBlock', 'packingTablesBlock', 'bySiteBlock'];
+  }
+
+  let layoutReady = false; // true once the dashboard has been laid out at least once
+
+  // Best way to share boxes (in order) between n columns: the tallest column as short as possible.
+  // Tries every option (only a handful of boxes); on a near-tie keeps earlier boxes to the left.
+  // keepRight: optional index i whose box i+1 must land in a column to the right of box i.
+  function bestColumns(heights, n, keepRight) {
+    const m = heights.length, pick = new Array(m).fill(0);
+    let best = null, bestMax = Infinity;
+    (function go(i, colH) {
+      if (i === m) {
+        const mx = Math.max.apply(null, colH);
+        if (mx < bestMax - 2) { bestMax = mx; best = pick.slice(); }
+        return;
+      }
+      for (let k = 0; k < n; k++) {
+        if (i < 3 && k > 0) continue;                       // Overall, the 4 cards and their list stay top-left
+        if (keepRight !== undefined && i === keepRight + 1 && k <= pick[keepRight]) continue;
+        if (colH[k] + heights[i] >= bestMax - 2) continue; // can't beat the best so far
+        pick[i] = k; colH[k] += heights[i];
+        go(i + 1, colH);
+        colH[k] -= heights[i];
+      }
+    })(0, new Array(n).fill(0));
+    return { pick: best || heights.map(() => 0), max: bestMax };
+  }
+
+  function arrangeWorkshop(res) {
+    const grid = document.getElementById('workshopGrid');
+    const left = document.getElementById('wsLeftCol'), right = document.getElementById('wsRightCol');
+    let third = document.getElementById('wsThirdCol');
+    if (!third) { third = document.createElement('div'); third.id = 'wsThirdCol'; grid.appendChild(third); }
+    const countdown = document.getElementById('countdownBlock');
+    const more = document.getElementById('bySiteMore');
+    const siteBody = document.getElementById('bySiteBody'), moreBody = document.getElementById('bySiteMoreBody');
+    const stageIds = stageOrderIds(res);
+    const ids = ['overallBlock', 'statTiles', 'bucketListBlock'].concat(stageIds).concat(['findGiftBlock']);
+    const boxes = ids.map(id => document.getElementById(id));
+    layoutReady = true;
+
+    // Undo any earlier split of the site list
+    while (moreBody.firstChild) siteBody.appendChild(moreBody.firstChild);
+    more.style.display = 'none';
+
+    if (!document.body.classList.contains('bigscreen')) {
+      // Phone / normal view: one stack in stage order, Find a Gift last
+      left.prepend(countdown);
+      boxes.forEach(b => left.appendChild(b));
+      left.appendChild(more);
+      third.classList.remove('on');
+      return;
+    }
+
+    // Big Screen: countdown across the top, then the boxes shared out so the columns end level
+    const w = window.innerWidth;
+    const n = w >= 1800 ? 3 : (w >= 700 ? 2 : 1);
+    grid.style.setProperty('--ws-cols', n);
+    third.classList.toggle('on', n === 3);
+    grid.prepend(countdown);
+    const cols = [left, right, third].slice(0, n);
+    boxes.forEach(b => left.appendChild(b));                 // measure everything at column width
+    left.appendChild(more);
+    const outer = el => (getComputedStyle(el).display === 'none') ? 0
+      : el.offsetHeight + (parseFloat(getComputedStyle(el).marginBottom) || 0);
+    const heights = boxes.map(outer);
+    let plan = bestColumns(heights, n);
+    let order = boxes.slice(), split = 0;
+
+    // A long site list can carry on in a second box, so one column isn't left much taller
+    const siteBlock = document.getElementById('bySiteBlock');
+    const sitesOpen = n > 1 && !siteBlock.classList.contains('folded') && outer(siteBlock) > 0;
+    const units = [];                                         // a site row plus its open details
+    if (sitesOpen) Array.from(siteBody.children).forEach(el => {
+      if (el.classList.contains('site-open') && units.length) units[units.length - 1].push(el); else units.push([el]);
+    });
+    if (sitesOpen && units.length > 3 && plan.max - Math.min.apply(null, heights.filter(h => h > 0)) > 0) {
+      const uh = units.map(u => u.reduce((t, el) => t + el.offsetHeight
+        + (parseFloat(getComputedStyle(el).marginTop) || 0) + (parseFloat(getComputedStyle(el).marginBottom) || 0), 0));
+      more.style.display = '';
+      const moreBase = outer(more);                           // header and padding of the extra box
+      more.style.display = 'none';
+      const si = ids.indexOf('bySiteBlock');
+      let tail = 0;
+      for (let s = units.length - 1; s >= 2; s--) {          // keep at least 2 sites in the first box
+        tail += uh[s];
+        const h2 = heights.slice(0, si + 1).concat([moreBase + tail]).concat(heights.slice(si + 1));
+        h2[si] = heights[si] - tail;
+        // "(continued)" must sit in a column to the right of the first part, so it reads in order
+        const p2 = bestColumns(h2, n, si);
+        if (p2.max < plan.max - 40) { plan = p2; split = s; }
+      }
+      if (split) {
+        units.slice(split).forEach(u => u.forEach(el => moreBody.appendChild(el)));
+        more.style.display = '';
+        order = boxes.slice(0, si + 1).concat([more]).concat(boxes.slice(si + 1));
+      }
+    }
+    order.forEach((b, i) => cols[plan.pick[i]].appendChild(b));
+    if (!split) left.appendChild(more);                        // hidden; just keep it somewhere
+  }
+
+  // Re-balance the Big Screen when the window changes size
+  let bigScreenResizeTimer = null;
+  window.addEventListener('resize', () => {
+    if (!document.body.classList.contains('bigscreen')) return;
+    clearTimeout(bigScreenResizeTimer);
+    bigScreenResizeTimer = setTimeout(() => arrangeWorkshop(lastSummary), 150);
+  });
+
+
 
   // ---- Refresh = pull the latest website report into the sheet, then reload ----
   // The server does the real work (runImport_ in Code.gs): it checks the
@@ -1434,6 +1706,8 @@ function hideCompleteError() {
       note.style.display = msg ? 'block' : 'none';
     };
     if (lastSummary && lastSummary.importBlocked) { showNote(''); loadSummary(); return; }
+    // Without the Admin checkbox, Refresh just reloads the dashboard (the website pull is admin-only)
+    if (!isAdminUser()) { showNote(''); loadSummary(); return; }
 
     btn.disabled = true;
     btn.textContent = '⏳ Pulling from website…';
@@ -1451,7 +1725,7 @@ function hideCompleteError() {
     });
   }
 
-  function renderCountdown(dateStr) {
+  function renderCountdown(dateStr, res) {
     const block = document.getElementById('countdownBlock');
     if (!dateStr) { block.style.display = 'none'; return; }
     const parts = dateStr.split('-').map(Number);
@@ -1461,10 +1735,50 @@ function hideCompleteError() {
     let html;
     if (days > 1) html = '<div class="num">' + days + '</div><div class="lbl">days until Packing Day 🎁</div>';
     else if (days === 1) html = '<div class="num">1</div><div class="lbl">day until Packing Day — almost there! 🎁</div>';
-    else if (days === 0) html = '<div class="num">🎄</div><div class="lbl">It\'s Packing Day!</div>';
-    else { block.style.display = 'none'; return; }
-    document.getElementById('countdownBody').innerHTML = html;
+    else if (days === 0) html = partyConfettiHtml() + '<div class="party-text">It\'s Packing Day!</div>';
+    // After Packing Day: "Wish delivery time!" until every wish is delivered, then a
+    // thank-you. Always judged on the full list (res.season ignores the Dropoff
+    // and Agency filters), so filtering never changes what this card says.
+    const allDelivered = days < 0 && res && res.season && res.season.totalWishes > 0
+      && res.season.delivered >= res.season.totalWishes;
+    if (allDelivered) html = partyConfettiHtml() + '<div class="party-text thanks-text">Thank you for another great year!</div>';
+    else if (days < 0) html = '<div class="party-text delivery-text">Wish delivery time!</div>' + deliveryTrucksHtml();
+    const body = document.getElementById('countdownBody');
+    body.classList.toggle('party', days === 0 || allDelivered);
+    body.classList.toggle('delivery', days < 0 && !allDelivered);
+    body.innerHTML = html;
     block.style.display = 'block';
+  }
+
+  // After Packing Day: delivery trucks keep driving across a road under the
+  // "Wish delivery time!" text. The 🚚 emoji faces left, so they drive right-to-left.
+  function deliveryTrucksHtml() {
+    const trucks = [ // [duration s, start offset s, size px]
+      [9, 0, 26], [9, -4.5, 26], [13, -2, 20], [13, -8.5, 20]
+    ];
+    let html = '<div class="delivery-road" aria-hidden="true">';
+    trucks.forEach(t => {
+      html += '<span style="animation-duration:' + t[0] + 's;animation-delay:' + t[1] + 's;font-size:' + t[2] + 'px;">🚚</span>';
+    });
+    return html + '</div>';
+  }
+
+  // Packing Day: confetti keeps falling inside the countdown card all day.
+  // Pieces get fixed random-looking positions (from their index, not Math.random)
+  // so re-drawing the dashboard every minute doesn't make them jump.
+  function partyConfettiHtml() {
+    const colors = ['#682b8c', '#9b51e0', '#38c0ce', '#f6ca6e', '#0693e3', '#F472B6', '#22c55e', '#ef4444'];
+    let html = '<div class="party-confetti" aria-hidden="true">';
+    for (let i = 0; i < 36; i++) {
+      const left = (i * 37) % 100;                 // spread across the card
+      const dur = 3 + ((i * 7) % 30) / 10;        // 3 - 6 s per fall
+      const delay = -((i * 13) % 60) / 10;        // already mid-fall when the card appears
+      const size = 6 + (i % 4) * 2;
+      const shape = i % 3 === 0 ? '50%' : '2px';  // some dots, some strips
+      html += '<i style="left:' + left + '%;width:' + size + 'px;height:' + (shape === '50%' ? size : size * 1.6) + 'px;border-radius:' + shape
+        + ';background:' + colors[i % colors.length] + ';animation-duration:' + dur + 's;animation-delay:' + delay + 's;"></i>';
+    }
+    return html + '</div>';
   }
 
   // Two bars, each with its own percent:
@@ -1480,8 +1794,13 @@ function hideCompleteError() {
     html += '<div class="ov-line" title="' + p.complete + ' complete, ' + p.partial + ' partial, of ' + total + '"><span class="ov-lbl">Complete</span>'
       + '<div class="pg-bar ov-bar"><div class="pg-complete" style="width:' + w(p.complete) + '"></div><div class="pg-partial" style="width:' + w(p.partial) + '"></div></div>'
       + '<span class="ov-pct">' + pct(p.complete, total) + '%</span></div>';
+    // Delivered = Transportation Elf scanned it at an agency code (the Truck doesn't count)
+    const deliveredN = (lastSummary && lastSummary.transport) ? lastSummary.transport.delivered : 0;
+    html += '<div class="ov-line" title="' + deliveredN + ' of ' + total + ' delivered to their agency"><span class="ov-lbl">Delivered</span>'
+      + '<div class="pg-bar ov-bar"><div class="pg-delivered" style="width:' + w(deliveredN) + '"></div></div>'
+      + '<span class="ov-pct ov-pct-del">' + pct(deliveredN, total) + '%</span></div>';
     html += '<div class="pg-legend"><span><i class="pg-received"></i>Received</span><span><i class="pg-complete"></i>Complete</span>'
-      + '<span><i class="pg-partial"></i>Partial</span><span><i class="pg-notyet"></i>Not yet</span></div>';
+      + '<span><i class="pg-partial"></i>Partial</span><span><i class="pg-delivered"></i>Delivered</span><span><i class="pg-notyet"></i>Not yet</span></div>';
     document.getElementById('overallBody').innerHTML = html;
   }
 
@@ -1507,6 +1826,7 @@ function hideCompleteError() {
   function toggleBucketList(b) {
     openBucket = (openBucket === b) ? null : b;
     if (lastSummary && lastSummary.progress) renderTiles(lastSummary.progress, lastSummary.totalWishes);
+    if (document.body.classList.contains('bigscreen')) arrangeWorkshop(lastSummary);
   }
 
   function bucketItems(b) {
@@ -1589,8 +1909,10 @@ function hideCompleteError() {
       if (openSite === name) html += siteOpenListHtml(name, c);
     });
     document.getElementById('bySiteBody').innerHTML = html;
+    document.getElementById('bySiteMoreBody').innerHTML = '';
     document.getElementById('siteListCaption').textContent =
       '% = received (incl. partial and complete) · tap a site to see its open items';
+    if (layoutReady && document.body.classList.contains('bigscreen')) arrangeWorkshop(lastSummary);
   }
 
   function siteOpenListHtml(name, counts) {
@@ -1649,7 +1971,8 @@ function hideCompleteError() {
 
   // Expected count per packing station (null = no target, e.g. Packing).
   // Same rules as Location Details: colored tables from the Packing Table
-  // column, Fairy Godmother = Partial gifts, Check-in/Truck = all four colors.
+  // column, Fairy Godmother = Partial gifts, Check-in = all four colors. The
+  // trucks have no single target; together they should reach the four colors.
   function expectedPackingCounts(res) {
     const et = res.expectedTables;
     const coloredTotal = et ? et.yellow + et.blue + et.pink + et.purple : null;
@@ -1660,7 +1983,6 @@ function hideCompleteError() {
       'Packing Day (Blue Table)': et ? et.blue : null,
       'Packing Day (Pink Table)': et ? et.pink : null,
       'Packing Day (Purple Table)': et ? et.purple : null,
-      'Packing Day (Truck)': coloredTotal,
     };
   }
 
@@ -1676,6 +1998,7 @@ function hideCompleteError() {
     const counts = res.packingCounts || {};
     const expected = expectedPackingCounts(res);
     const opts = SERVER_CONFIG.packingOptions || [];
+    const maxTruck = Math.max(1, ...opts.filter(isTruck).map(o => counts[o] || 0));
     let html = '';
     opts.forEach(o => {
       const n = counts[o] || 0;
@@ -1690,7 +2013,8 @@ function hideCompleteError() {
       } else {
         let color = (PACKING_SELECT_COLORS[o] || {}).bg || '#999';
         if (color === '#E5E7EB') color = '#9CA3AF'; // Truck's light gray would vanish against the empty bar
-        const width = e ? Math.min(100, (n / e) * 100) : 0;
+        // Trucks have no own target: their bars compare them with each other
+        const width = isTruck(o) ? (n / maxTruck) * 100 : (e ? Math.min(100, (n / e) * 100) : 0);
         row = '<span>' + escHtml(shortLocationLabel(o)) + '</span><div class="pg-bar sm" style="background:#eee;"><div style="width:'
           + width.toFixed(1) + '%;background:' + color + ';border-right:' + (n ? '1px solid #0002' : 'none') + '"></div></div>'
           + '<span class="cnt">' + n + (e !== null && e !== undefined ? '<span class="of"> / ' + e + '</span>' : '') + '</span>'
@@ -1700,10 +2024,10 @@ function hideCompleteError() {
         + '" data-station="' + escHtml(o) + '" onclick="toggleStationOpen(this.dataset.station)">' + row + '</div>';
       if (isOpen) html += stationListHtml(o);
     });
-    const truck = counts['Packing Day (Truck)'] || 0;
-    const truckExp = expected['Packing Day (Truck)'];
+    const truck = Object.keys(counts).filter(isTruck).reduce((sum, k) => sum + counts[k], 0); // all trucks, incl. the old single one
+    const truckExp = expected['Packing Day (Check-in)']; // everything that should leave on a truck
     html += '<div style="margin-top:8px;font-size:13px;font-weight:700;color:var(--elf-purple);text-align:center;">🚚 ' + truck.toLocaleString()
-      + (truckExp ? ' of ' + truckExp.toLocaleString() + ' gifts on the truck (' + pct(truck, truckExp) + '%)' : ' gifts on the truck') + '</div>';
+      + (truckExp ? ' of ' + truckExp.toLocaleString() + ' gifts on the trucks (' + pct(truck, truckExp) + '%)' : ' gifts on the trucks') + '</div>';
     const et = res.expectedTables;
     if (et && et.noTable > 0) {
       html += '<div class="ld-warn" style="text-align:center;">⚠️ ' + et.noTable + ' wish' + (et.noTable === 1 ? ' has' : 'es have') + ' no colored table assigned</div>';
@@ -1775,7 +2099,13 @@ function hideCompleteError() {
     // Rec Site copied over. A Packing Day station always counts: it was scanned there.
     const isPacking = (SERVER_CONFIG.packingOptions || []).indexOf(loc) !== -1;
     const arrived = /^(complete|partial)$/i.test(complete) || /^received$/i.test(status);
-    if (loc && (isPacking || arrived)) {
+    // An agency code as Location (JRI) = delivered there by Transportation Elf
+    const isAgency = /^[A-Z0-9]+$/.test(loc) && !/^\d+$/.test(loc);
+    const myAgency = String(val('Code')).split('-')[0].trim().toUpperCase();
+    if (isAgency) {
+      html += '<div class="fg-loc" style="background:#dcfce7;color:#166534;">✅ Delivered to ' + escHtml(loc) + '</div>';
+      if (myAgency && myAgency !== loc) html += '<div class="fg-flag">⚠️ Delivered to ' + escHtml(loc) + ', but it belongs to ' + escHtml(myAgency) + '</div>';
+    } else if (loc && (isPacking || arrived)) {
       html += '<div class="fg-loc">📍 Now at: ' + escHtml(shortLocationLabel(loc)) + '</div>';
     } else {
       const expected = rec || loc;
@@ -1783,7 +2113,7 @@ function hideCompleteError() {
     }
 
     // Same mismatch checks as the dashboard lists
-    if (loc && !isPacking && arrived && rec && loc !== rec) {
+    if (loc && !isPacking && !isAgency && arrived && rec && loc !== rec) {
       html += '<div class="fg-flag">⚠️ At ' + escHtml(loc) + ', but its dropoff site is ' + escHtml(rec) + '</div>';
     }
     const tableAtLoc = LOCATION_TABLE_MAP[loc];
@@ -1849,6 +2179,69 @@ function hideCompleteError() {
     if (btn) btn.textContent = '📷 Scan Barcode';
   }
 
+  // ---- Transportation box ----
+  // One row per agency code: delivered (Location = that code) out of all its
+  // wishes. Tap a row to list what's been delivered there; a gift that belongs
+  // to a different agency is flagged.
+  let openAgency = null;
+  function renderTransport(res) {
+    const t = res.transport;
+    const body = document.getElementById('transportBody');
+    if (!t) { body.textContent = 'Update Code.gs to see transportation.'; return; }
+    let html = '<div class="tr-truck">🚚 On trucks: ' + t.truck.toLocaleString() + ' · ✅ Delivered: ' + t.delivered.toLocaleString() + '</div>';
+    const perTruck = TRUCKS.map(k => shortLocationLabel(k) + ': ' + ((t.trucks && t.trucks[k]) || 0));
+    const oldTruck = (t.trucks && t.trucks['Packing Day (Truck)']) || 0;
+    if (oldTruck) perTruck.push('Truck (old): ' + oldTruck);
+    html += '<div style="text-align:center;font-size:12px;color:var(--dk-grey);margin:-4px 0 8px;">' + perTruck.join(' · ') + '</div>';
+    const names = Object.keys(t.byAgency).sort(naturalCompare);
+    if (!names.length) { body.innerHTML = html + '<div style="font-size:13px;color:var(--dk-grey);">No agencies for this selection.</div>'; return; }
+    if (openAgency && !t.byAgency[openAgency]) openAgency = null;
+    names.forEach(a => {
+      const c = t.byAgency[a];
+      const width = c.total ? Math.min(100, (c.delivered / c.total) * 100) : (c.delivered ? 100 : 0);
+      html += '<div class="tbl-row' + (openAgency === a ? ' open' : '') + '" data-agency="' + escHtml(a) + '" onclick="toggleAgencyOpen(this.dataset.agency)">'
+        + '<span>' + escHtml(a) + '</span><div class="pg-bar sm" style="background:#eee;"><div class="pg-delivered" style="width:' + width.toFixed(1) + '%"></div></div>'
+        + '<span class="cnt">' + c.delivered + '<span class="of"> / ' + c.total + '</span></span>'
+        + '<span class="tp" style="color:#15803d;">' + (c.total ? pct(c.delivered, c.total) + '%' : '') + '</span></div>';
+      if (openAgency === a) {
+        const items = (t.items && t.items[a]) || [];
+        html += '<div class="site-open">' + (items.length ? items.slice().sort((x, y) => naturalCompare(x.c, y.c)).map(it =>
+          '<div><b>' + escHtml(it.c) + '</b>' + (it.w ? '<span class="bdg" style="background:#fee2e2;color:#991b1b;">⚠️ belongs to ' + escHtml(it.c.split('-')[0].toUpperCase()) + '</span>' : '') + '</div>').join('')
+          : '<div style="border:none;">Nothing delivered here yet.</div>') + '</div>';
+      }
+    });
+    html += '<div style="font-size:11px;color:var(--dk-grey);text-align:center;margin-top:4px;">Delivered / wishes · tap an agency to see its gifts</div>';
+    body.innerHTML = html;
+  }
+  function toggleAgencyOpen(a) {
+    openAgency = (openAgency === a) ? null : a;
+    if (lastSummary) renderTransport(lastSummary);
+  }
+
+  // ---- Fold / unfold boxes ----
+  // Tap a box title to fold it. Each mode starts with what isn't useful yet
+  // folded: Pre-Packing folds Packing Day Tables and Transportation; Packing Day
+  // folds By Site Host. Your own taps are remembered per mode on this device.
+  const DEFAULT_FOLDED = { prepacking: ['tables', 'transport'], packingday: ['sites'] };
+  function foldMode() { return (lastSummary && lastSummary.mode) || (SERVER_CONFIG && SERVER_CONFIG.mode) || 'prepacking'; }
+  function isFolded(key, mode) {
+    let saved = null;
+    try { saved = localStorage.getItem('op_elf_fold_' + mode + '_' + key); } catch (e) {}
+    if (saved === '1') return true;
+    if (saved === '0') return false;
+    return (DEFAULT_FOLDED[mode] || []).indexOf(key) !== -1;
+  }
+  function applyFolds(mode) {
+    document.querySelectorAll('#workshopPanel .block[data-fold]').forEach(b => b.classList.toggle('folded', isFolded(b.dataset.fold, mode || foldMode())));
+  }
+  function toggleFold(key) {
+    const mode = foldMode();
+    const now = !isFolded(key, mode);
+    try { localStorage.setItem('op_elf_fold_' + mode + '_' + key, now ? '1' : '0'); } catch (e) {}
+    applyFolds(mode);
+    if (document.body.classList.contains('bigscreen')) arrangeWorkshop(lastSummary); // re-balance the columns
+  }
+
   // ---- Milestone celebration ----
   // Only on the unfiltered "everything" view, and only the first time each
   // milestone is seen in this browser, so it doesn't fire on every refresh.
@@ -1898,11 +2291,8 @@ function hideCompleteError() {
     } else if (wakeLock) {
       wakeLock.release().catch(() => {}); wakeLock = null;
     }
-    // The site list runs long, so on the big screen Find a Gift moves under the
-    // left column; on phones it stays at the very bottom of the page.
-    const find = document.getElementById('findGiftBlock');
-    document.getElementById(on ? 'wsLeftCol' : 'wsRightCol').appendChild(find);
-    arrangeWorkshop(lastSummary && lastSummary.mode);
+    // Lay the boxes out for the new size (balanced columns on the Big Screen, one stack otherwise)
+    arrangeWorkshop(lastSummary);
     if (lastSummary) renderDataAsOf(lastSummary);
   }
 
