@@ -901,7 +901,7 @@
   }
 
   const PACKING_SELECT_COLORS = {
-    'Packing Day (Check-in)': { bg: '#FFF9C4', color: '#111827' },
+    'Packing Day (Check-in)': { bg: '#99F6E4', color: '#111827' },   // light teal
     'Packing Day (Fairy Godmother)': { bg: '#DC2626', color: '#FFFFFF' },
     'Packing Day (Packing)': { bg: '#111827', color: '#FFFFFF' },
     'Packing Day (Yellow Table)': { bg: '#FFEB3B', color: '#111827' },
@@ -914,14 +914,19 @@
     'Packing Day (Truck #4)': { bg: '#E5E7EB', color: '#111827' },
   };
 
+  // Packing Day Elf and Fairy Godmother: every choice in the list has its own
+  // color, and the box shows the color of the one you picked. Each option gets
+  // its own colors (white if it has none) so the list never takes on the
+  // picked color for every line.
   function applyPackingSelectColor() {
     const sel = document.getElementById('locationSelect');
-    if (currentView !== 'packing') {
-      sel.style.background = '';
-      sel.style.color = '';
-      return;
-    }
-    const c = PACKING_SELECT_COLORS[sel.value];
+    const colored = (currentView === 'packing' || currentView === 'guiding');
+    Array.from(sel.options).forEach(o => {
+      const oc = colored ? PACKING_SELECT_COLORS[o.value] : null;
+      o.style.background = colored ? (oc ? oc.bg : '#FFFFFF') : '';
+      o.style.color = colored ? (oc ? oc.color : '#111827') : '';
+    });
+    const c = colored ? PACKING_SELECT_COLORS[sel.value] : null;
     sel.style.background = c ? c.bg : '';
     sel.style.color = c ? c.color : '';
   }
@@ -1031,7 +1036,7 @@
 
   function updateDemoBanner() {
     setModeClass(SERVER_CONFIG && SERVER_CONFIG.mode);
-    const scanning = (currentView === 'packing' || currentView === 'guiding' || currentView === 'transport');
+    const scanning = (currentView === 'packing' || currentView === 'guiding' || currentView === 'transport' || currentView === 'sitehost');
     document.getElementById('demoBanner').style.display = (scanning && SERVER_CONFIG && SERVER_CONFIG.demo) ? 'block' : 'none';
   }
 
@@ -1343,7 +1348,7 @@ function hideCompleteError() {
     callApi('updateFields', { barcode: code, fields: JSON.stringify(fields) })
       .then(res => {
         hideProcessing();
-        addHistoryItem(code, res.success, res.success ? 'Updated' : res.error);
+        addHistoryItem(code, res.success, res.success ? 'Updated' + (res.demo ? ' · demo, not saved' : '') : res.error);
         pendingBarcode = null;
         resumeCamera();
       })
